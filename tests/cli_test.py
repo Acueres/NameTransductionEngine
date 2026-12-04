@@ -13,7 +13,9 @@ def run(capsys, *argv):
 def test_lookup(capsys):
     code, out, _ = run(capsys, "lookup", "Москва", "--to", "os")
     assert code == 0
-    assert "[entity] source=geonames id=524901" in out
+    assert (
+        "[entity] source=geonames id=524901 type=P, PPLC countries=Russia (RU)" in out
+    )
     assert "  [name] Мæскуы (Mæskuy) lang=os" in out
 
 

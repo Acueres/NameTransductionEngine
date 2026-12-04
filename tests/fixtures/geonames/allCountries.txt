@@ -1,8 +1,15 @@
 112931	Tehran	Tehran		35.69439	51.42151	P	PPLC	IR		26				7153309			Asia/Tehran	2024-01-01
+298795	Türkiye	Turkiye		39.0	35.0	A	PCLI	TR		00				82319724			Europe/Istanbul	2024-01-01
 524901	Moscow	Moscow		55.75222	37.61556	P	PPLC	RU		48				10381222			Europe/Moscow	2024-01-01
+690791	Ukraine	Ukraine		49.0	32.0	A	PCLI	UA		00				44622516			Europe/Kyiv	2024-01-01
 745044	Istanbul	Istanbul		41.01384	28.94966	P	PPLA	TR		34				14804116			Europe/Istanbul	2024-01-01
 792680	Belgrade	Belgrade		44.80401	20.46513	P	PPLC	RS		00				1273651			Europe/Belgrade	2024-01-01
+1269750	India	India		22.0	79.0	A	PCLI	IN		00				1352617328			Asia/Kolkata	2024-01-01
 1850147	Tokyo	Tokyo		35.6895	139.69171	P	PPLC	JP		40				8336599			Asia/Tokyo	2024-01-01
 1871856	Pyongyang	Pyongyang		39.03385	125.75432	P	PPLC	KP		12				3222000			Asia/Pyongyang	2024-01-01
+2017370	Russia	Russia		60.0	100.0	A	PCLI	RU		00				144478050			Europe/Moscow	2024-01-01
 2867714	Munich	Munich		48.13743	11.57549	P	PPLA	DE		02	091			1260391			Europe/Berlin	2024-01-01
+2921044	Germany	Germany		51.5	10.5	A	PCLI	DE		00				82927922			Europe/Berlin	2024-01-01
 5601538	Moscow	Moscow		46.73239	-117.00017	P	PPLA2	US		ID	057			25146			America/Los_Angeles	2024-01-01
+6252001	United States	United States		39.76	-98.5	A	PCLI	US		00				327167434				2024-01-01
+8354456	Imperium Romanum	Imperium Romanum		41.89	12.49	A	PCLH	IT		00				0				2024-01-01

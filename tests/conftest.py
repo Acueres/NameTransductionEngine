@@ -3,9 +3,13 @@ real loaders from the extracts in tests/fixtures/:
 
 - language_codes/: the IANA registry and GeoNames language list, complete
 - country_codes/: the CLDR 49 English territory names, complete
-- geonames/: eight places and their alternate names, in the GeoNames format
+- geonames/: eight places and their alternate names, in the GeoNames format,
+  plus the country features of seven countries (Imperium Romanum historical)
 - wikidata/: real records from the 20261026 dataset, trimmed to 19 languages
-  (Moscow, Tokyo, Istanbul and Beijing are classified historical_admin there)
+  (Moscow, Tokyo, Istanbul and Beijing are classified historical_admin there,
+  the United States historical_country), with the country items the places
+  link to, Sevastopol (two countries) and the Roman Empire, these trimmed to
+  English and Latin
 
 NTE finds data/ from the current directory (`paths.PROJECT_ROOT`), so the
 session moves into a temporary directory before any test imports NTE. The

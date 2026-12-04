@@ -186,10 +186,14 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         if entity.latitude is not None and entity.longitude is not None:
             location = f" coords=({entity.latitude:.5f}, {entity.longitude:.5f})"
 
+        countries = (
+            ", ".join(f"{c.name} ({c.code})" for c in entity.countries) or "unknown"
+        )
         print(
             f"[entity] source={entity.source} "
             f"id={entity.entity_id} "
-            f"type={entity.entity_type}"
+            f"type={entity.entity_type} "
+            f"countries={countries}"
             f"{location}"
         )
 

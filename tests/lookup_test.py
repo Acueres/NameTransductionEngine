@@ -93,6 +93,38 @@ def test_mixed_entity_outcomes():
     assert entities["geonames", "792680"].outcome is LookupOutcome.NO_TARGET_NAME
 
 
+def codes(entity):
+    return [c.code for c in entity.countries]
+
+
+def test_countries_from_geonames_and_wikidata():
+    entities = by_id(get_lookup_result("en", "Moscow"))
+
+    assert entities["geonames", "524901"].countries == (("RU", "Russia"),)
+    assert codes(entities["geonames", "5601538"]) == ["US"]
+    # Its GeoNames place and its open `country` link agree; the ended links
+    # (Soviet Union, Russian Empire) give nothing
+    assert codes(entities["wikidata", "Q649"]) == ["RU"]
+    # No GeoNames link: the `country` link alone
+    assert codes(entities["wikidata", "Q15360598"]) == ["RU"]
+    assert codes(entities["wikidata", "Q6915435"]) == ["IN"]
+    # Its country (Kazakhstan) has no GeoNames country feature in the fixture
+    assert codes(entities["wikidata", "Q12555706"]) == []
+
+
+def test_place_with_two_countries():
+    (entity,) = get_lookup_result("en", "Sevastopol").entities
+    assert codes(entity) == ["RU", "UA"]
+
+
+def test_historical_country_gives_no_country():
+    # GeoNames gives the Roman Empire a present-day code (IT)
+    entities = by_id(get_lookup_result("en", "Imperium Romanum"))
+
+    assert entities["geonames", "8354456"].countries == ()
+    assert entities["wikidata", "Q2277"].countries == ()
+
+
 def test_no_match():
     result = get_lookup_result("en", "Atlantis")
     assert result.outcome is LookupOutcome.NO_MATCH

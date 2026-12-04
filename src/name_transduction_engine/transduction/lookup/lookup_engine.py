@@ -1,11 +1,13 @@
+import json
 import pandas as pd
 
+from dataclasses import replace
 from itertools import groupby
 from operator import attrgetter
 from pathlib import Path
 
 from ..db import run_query
-from .lookup_entity import LookupEntity
+from .lookup_entity import Country, LookupEntity
 from .lookup_name import LookupName
 from .lookup_candidate import LookupCandidate
 from name_transduction_engine.normalization.name_normalization import normalize_name
@@ -30,8 +32,10 @@ from name_transduction_engine.paths import DB_PATH
 # name and up to five English names ("|"-separated). The romanizer
 # may use them to read scripts that leave vowels unwritten (Persian ونیز,
 # guided by "Venice").
+#
+# Countries come from a second query over the grouped entities (COUNTRY_QUERY).
 
-QUERY = """
+NAME_QUERY = """
 WITH resolved_geonames AS (
     SELECT geonameid
     FROM geoname
@@ -113,7 +117,7 @@ SELECT DISTINCT
             ORDER BY name
             LIMIT 5
         ) en
-    )                                           AS reference_names
+    ) AS reference_names
 FROM resolved_wikidata rw
 JOIN wikidata_entity wd ON wd.qid = rw.qid
 LEFT JOIN wikidata_name wd_name
@@ -134,6 +138,42 @@ ORDER BY
     lang_variant;
 """
 
+# Present-day countries of the given entities. Historical countries (PCLH)
+# carry present-day codes in GeoNames (Imperium Romanum: IT), so they give none
+COUNTRY_QUERY = """
+WITH entity_country AS (
+    -- GeoNames: the entity's own code
+    SELECT 'geonames' AS source, CAST(g.geonameid AS TEXT) AS entity_id,
+           g.country_code AS code
+    FROM json_each(:geonames_ids) ids
+    JOIN geoname g ON g.geonameid = ids.value
+    WHERE g.feature_code IS NOT 'PCLH'
+
+    UNION
+    -- Wikidata: the country of its linked GeoNames place
+    SELECT 'wikidata', wg.qid, g.country_code
+    FROM json_each(:qids) ids
+    JOIN wikidata_geonames wg ON wg.qid = ids.value
+    JOIN geoname g ON g.geonameid = wg.geonames_id
+    WHERE g.feature_code IS NOT 'PCLH'
+
+    UNION
+    -- Wikidata: open-ended `country` links to a present-day country
+    SELECT 'wikidata', l.qid, g.country_code
+    FROM json_each(:qids) ids
+    JOIN wikidata_link l ON l.qid = ids.value AND l.rel = 'country'
+    JOIN wikidata_geonames tg ON tg.qid = l.target_qid
+    JOIN geoname g ON g.geonameid = tg.geonames_id
+    WHERE l.end_year IS NULL
+      AND g.feature_code IN ('PCLI', 'PCL', 'PCLD', 'PCLF', 'PCLS', 'TERR')
+)
+-- The inner join drops codes outside the list: empty, CS, AN, YU
+SELECT ec.source, ec.entity_id, cc.code, cc.name
+FROM entity_country ec
+JOIN country_codes cc ON cc.code = ec.code
+ORDER BY ec.source, ec.entity_id, cc.code
+"""
+
 
 def lookup_name(
     name: str,
@@ -141,9 +181,18 @@ def lookup_name(
     romanizer: Romanizer,
     db_path: str | Path = DB_PATH,
 ) -> list[LookupEntity]:
+    candidates = _load_candidates(db_path, name, language_tag)
+    entities = _group_lookup_candidates(candidates)
+    entities = _add_countries(db_path, entities)
+    return _romanize_lookup_names(entities, romanizer, query_name=name)
+
+
+def _load_candidates(
+    db_path: str | Path, name: str, language_tag: LanguageTag
+) -> list[LookupCandidate]:
     df = run_query(
         db_path,
-        QUERY,
+        NAME_QUERY,
         {
             "name_norm": normalize_name(name),
             "lang": language_tag.lang,
@@ -152,7 +201,8 @@ def lookup_name(
             "variant": language_tag.variant,
         },
     )
-    candidates = [
+
+    return [
         LookupCandidate(
             source=str(row.source),
             entity_id=str(row.entity_id),
@@ -166,11 +216,29 @@ def lookup_name(
         for row in df.itertuples(index=False)
     ]
 
-    grouped_candidates = _group_lookup_candidates(candidates)
-    romanized_candidates = _romanize_lookup_names(
-        grouped_candidates, romanizer, query_name=name
+
+def _add_countries(
+    db_path: str | Path, entities: list[LookupEntity]
+) -> list[LookupEntity]:
+    if not entities:
+        return entities
+    geonames_ids = [int(e.entity_id) for e in entities if e.source == "geonames"]
+    qids = [e.entity_id for e in entities if e.source == "wikidata"]
+    df = run_query(
+        db_path,
+        COUNTRY_QUERY,
+        {"geonames_ids": json.dumps(geonames_ids), "qids": json.dumps(qids)},
     )
-    return romanized_candidates
+
+    countries: dict[tuple[str, str], list[Country]] = {}
+    for row in df.itertuples(index=False):
+        key = (str(row.source), str(row.entity_id))
+        countries.setdefault(key, []).append(Country(str(row.code), str(row.name)))
+
+    return [
+        replace(e, countries=tuple(countries.get((e.source, e.entity_id), ())))
+        for e in entities
+    ]
 
 
 def _language_code(row) -> str | None:
@@ -244,17 +312,7 @@ def _romanize_lookup_names(
             for n in entity.names
         )
 
-        new_entity = LookupEntity(
-            source=entity.source,
-            entity_id=entity.entity_id,
-            entity_type=entity.entity_type,
-            latitude=entity.latitude,
-            longitude=entity.longitude,
-            names=romanized_names,
-            reference_names=entity.reference_names,
-        )
-
-        result.append(new_entity)
+        result.append(replace(entity, names=romanized_names))
 
     return result
 
