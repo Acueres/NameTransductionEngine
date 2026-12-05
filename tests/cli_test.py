@@ -33,6 +33,20 @@ def test_lookup_all_shows_entities_without_names(capsys):
     assert out.count("  [name] no name for language=kk") == 2
 
 
+def test_lookup_by_entity_id(capsys):
+    code, out, _ = run(capsys, "lookup", "--entity-id", "Q649", "--to", "os")
+    assert code == 0
+    assert out.startswith("[lookup] id=Q649 to=os entities=1\n")
+
+
+def test_lookup_country_marks_unverified(capsys):
+    _, out, _ = run(capsys, "lookup", "Moscow", "--to", "en", "--country", "us")
+    assert out.startswith("[lookup] name='Moscow' to=en country=US entities=")
+    assert "countries=United States (US)" in out
+    assert "countries=unknown, unverified" in out
+    assert "Russia" not in out
+
+
 def test_errors_exit_1(capsys):
     code, _, err = run(capsys, "lookup", "Tokyo", "--to", "jp")
     assert code == 1
@@ -40,6 +54,13 @@ def test_errors_exit_1(capsys):
 
     code, _, err = run(capsys, "lookup", "  ", "--to", "en")
     assert (code, err) == (1, "error: name is empty\n")
+
+    code, _, err = run(capsys, "lookup", "Moscow", "--entity-id", "Q649", "--to", "en")
+    assert (code, err) == (1, "error: give either a name or an entity ID\n")
+
+    code, _, err = run(capsys, "lookup", "Moscow", "--to", "en", "--country", "XX")
+    assert code == 1
+    assert err.startswith("error: country 'XX': expected an ISO 3166-1 alpha-2 code")
 
 
 def test_maintenance_exits_3(capsys):

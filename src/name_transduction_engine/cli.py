@@ -155,7 +155,9 @@ def cmd_data_clean(args: argparse.Namespace) -> int:
 
 def cmd_lookup(args: argparse.Namespace) -> int:
     try:
-        result = get_lookup_result(args.to, args.name)
+        result = get_lookup_result(
+            args.to, args.name, entity_id=args.entity_id, country=args.country
+        )
     except (InvalidInput, UnknownLanguageError) as exc:
         # An unknown language's message already carries did-you-mean suggestions
         print(f"error: {exc}", file=sys.stderr)
@@ -165,9 +167,12 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         return 1
 
     entities = result.entities
+    query = f"name={args.name!r}" if args.name is not None else f"id={args.entity_id}"
+    country = f" country={result.country}" if result.country else ""
     print(
-        f"[lookup] name={args.name!r} "
-        f"to={result.language.tag} "
+        f"[lookup] {query} "
+        f"to={result.language.tag}"
+        f"{country} "
         f"entities={len(entities)}"
     )
 
@@ -186,9 +191,10 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         if entity.latitude is not None and entity.longitude is not None:
             location = f" coords=({entity.latitude:.5f}, {entity.longitude:.5f})"
 
-        countries = (
-            ", ".join(f"{c.name} ({c.code})" for c in entity.countries) or "unknown"
-        )
+        countries = ", ".join(f"{c.name} ({c.code})" for c in entity.countries)
+        if not countries:
+            # Under --country, kept but not known to be in that country
+            countries = "unknown, unverified" if result.country else "unknown"
         print(
             f"[entity] source={entity.source} "
             f"id={entity.entity_id} "
@@ -631,7 +637,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_lookup = sub.add_parser("lookup", help="look up a name from available sources")
     p_lookup.add_argument(
         "name",
-        help="the name to convert (use -- before names that start with a dash)",
+        nargs="?",
+        help="the name to convert (use -- before names that start with a dash); "
+        "omit with --entity-id",
     )
     p_lookup.add_argument(
         "--to",
@@ -644,6 +652,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--all",
         action="store_true",
         help="also show matched entities that have no name in the target language",
+    )
+    p_lookup.add_argument(
+        "--entity-id",
+        metavar="ID",
+        help="look up one entity instead of a name: a Wikidata QID or a GeoNames ID",
+    )
+    p_lookup.add_argument(
+        "--country",
+        metavar="CODE",
+        help="keep entities in this country (ISO 3166-1 alpha-2, e.g. 'DE'), "
+        "then those whose country is unknown",
     )
     p_lookup.set_defaults(func=cmd_lookup)
 

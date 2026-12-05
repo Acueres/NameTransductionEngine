@@ -18,6 +18,9 @@ class LookupResult:
     outcome: LookupOutcome
     entities: tuple[LookupEntity, ...]
     language: LanguageQuery
+    # The country filter applied, if any (canonical code). Under it, entities
+    # with no countries are unverified: kept after those in the country
+    country: str | None = None
 
 
 class RomanizeOutcome(StrEnum):

@@ -125,6 +125,62 @@ def test_historical_country_gives_no_country():
     assert entities["wikidata", "Q2277"].countries == ()
 
 
+def test_entity_id_skips_the_resolve_step():
+    (entity,) = get_lookup_result("os", entity_id="q649").entities
+
+    assert (entity.source, entity.entity_id) == ("wikidata", "Q649")
+    assert names(entity) == [("Мæскуы", "os")]
+    assert codes(entity) == ["RU"]
+
+    (entity,) = get_lookup_result("os", entity_id="524901").entities
+    assert (entity.source, names(entity)) == ("geonames", [("Мæскуы", "os")])
+
+
+def test_unknown_entity_id_is_no_match():
+    for entity_id in ("Q999999999", "999999999"):
+        result = get_lookup_result("en", entity_id=entity_id)
+        assert result.outcome is LookupOutcome.NO_MATCH
+
+
+@pytest.mark.parametrize(
+    "name, entity_id",
+    [(None, None), ("Moscow", "Q649"), (None, "X649"), (None, "Q"), (None, "Q0649")],
+)
+def test_name_or_valid_entity_id_required(name, entity_id):
+    with pytest.raises(InvalidInput):
+        get_lookup_result("en", name, entity_id=entity_id)
+
+
+def test_country_filter():
+    result = get_lookup_result("en", "Moscow", country="us")
+    found = [codes(e) for e in result.entities]
+    in_us = found.count(["US"])
+
+    assert result.country == "US"
+    # Entities in the US first, then those whose country is unknown; the
+    # Russian Moscows are dropped
+    assert in_us >= 2
+    assert found[in_us:] == [[]] * (len(found) - in_us)
+    assert ("geonames", "524901") not in by_id(result)
+
+
+def test_two_countries_match_either():
+    for code in ("RU", "UA"):
+        (entity,) = get_lookup_result("en", "Sevastopol", country=code).entities
+        assert entity.entity_id == "Q7525"
+
+
+def test_country_filter_can_drop_everything():
+    result = get_lookup_result("en", "Munich", country="JP")
+    assert (result.outcome, result.entities) == (LookupOutcome.NO_MATCH, ())
+
+
+@pytest.mark.parametrize("country", ["XX", "EU", "DEU", ""])
+def test_unknown_country_is_invalid(country):
+    with pytest.raises(InvalidInput):
+        get_lookup_result("en", "Moscow", country=country)
+
+
 def test_no_match():
     result = get_lookup_result("en", "Atlantis")
     assert result.outcome is LookupOutcome.NO_MATCH

@@ -20,8 +20,10 @@ from name_transduction_engine.transliteration.romanizer import (
 from name_transduction_engine.paths import DB_PATH
 
 # Resolve (step 1): every entity with any name, in any language, equal to
-# the normalized input. Retrieve (step 2): that entity's names in the requested
-# language. The optional script/region/variant filters narrow step 2 only.
+# the normalized input, or the one entity with the given ID (:geonameid or
+# :qid; the parameters not given are NULL and match nothing). Retrieve
+# (step 2): that entity's names in the requested language. The optional
+# script/region/variant filters narrow step 2 only.
 #
 # Wikidata: step 1 matches every name type (labels, aliases, official and
 # historical names: "Tsargrad" finds Istanbul); step 2 returns labels only.
@@ -46,12 +48,24 @@ WITH resolved_geonames AS (
     SELECT geonameid
     FROM alternate_name
     WHERE normalized_name = :name_norm
+
+    UNION
+
+    SELECT geonameid
+    FROM geoname
+    WHERE geonameid = :geonameid
 ),
 
 resolved_wikidata AS (
-    SELECT DISTINCT qid
+    SELECT qid
     FROM wikidata_name
     WHERE normalized_name = :name_norm
+
+    UNION
+
+    SELECT qid
+    FROM wikidata_entity
+    WHERE qid = :qid
 )
 
 SELECT
@@ -176,25 +190,36 @@ ORDER BY ec.source, ec.entity_id, cc.code
 
 
 def lookup_name(
-    name: str,
+    name: str | None,
     language_tag: LanguageTag,
     romanizer: Romanizer,
     db_path: str | Path = DB_PATH,
+    *,
+    entity_id: str | None = None,
+    country: str | None = None,
 ) -> list[LookupEntity]:
-    candidates = _load_candidates(db_path, name, language_tag)
+    candidates = _load_candidates(db_path, name, entity_id, language_tag)
     entities = _group_lookup_candidates(candidates)
     entities = _add_countries(db_path, entities)
+    if country is not None:
+        entities = _filter_by_country(entities, country)
     return _romanize_lookup_names(entities, romanizer, query_name=name)
 
 
 def _load_candidates(
-    db_path: str | Path, name: str, language_tag: LanguageTag
+    db_path: str | Path,
+    name: str | None,
+    entity_id: str | None,
+    language_tag: LanguageTag,
 ) -> list[LookupCandidate]:
+    is_qid = entity_id is not None and entity_id.startswith("Q")
     df = run_query(
         db_path,
         NAME_QUERY,
         {
-            "name_norm": normalize_name(name),
+            "name_norm": normalize_name(name) if name is not None else None,
+            "geonameid": int(entity_id) if entity_id and not is_qid else None,
+            "qid": entity_id if is_qid else None,
             "lang": language_tag.lang,
             "script": language_tag.script,
             "region": language_tag.region,
@@ -215,6 +240,12 @@ def _load_candidates(
         )
         for row in df.itertuples(index=False)
     ]
+
+
+def _filter_by_country(entities: list[LookupEntity], code: str) -> list[LookupEntity]:
+    matches = [e for e in entities if any(c.code == code for c in e.countries)]
+    unknown = [e for e in entities if not e.countries]
+    return matches + unknown
 
 
 def _add_countries(

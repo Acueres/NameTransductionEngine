@@ -11,6 +11,7 @@ Failures are raised:
 Front ends import everything they need from this module.
 """
 
+import re
 import sqlite3
 
 from collections.abc import Callable
@@ -92,7 +93,8 @@ class DataMissing(Exception):
 
 
 class InvalidInput(ValueError):
-    """The request cannot be answered as given (an empty name)"""
+    """The request cannot be answered as given (an empty name, a malformed ID,
+    an unknown country code)"""
 
 
 _P = ParamSpec("_P")
@@ -118,18 +120,64 @@ def _operation(what: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
 
 
 @_operation("lookup")
-def get_lookup_result(lang: str, name: str) -> LookupResult:
-    if not name.strip():
+def get_lookup_result(
+    lang: str,
+    name: str | None = None,
+    *,
+    entity_id: str | None = None,
+    country: str | None = None,
+) -> LookupResult:
+    if (name is None) == (entity_id is None):
+        raise InvalidInput("give either a name or an entity ID")
+    if name is not None and not name.strip():
         raise InvalidInput("name is empty")
+    if entity_id is not None:
+        entity_id = _canonical_entity_id(entity_id)
     language = resolve_user_language(lang, get_registry(DB_PATH))
-    entities = tuple(lookup_name(name, language.tag, get_romanizer(), DB_PATH))
+    if country is not None:
+        country = _known_country(country)
+
+    entities = tuple(
+        lookup_name(
+            name,
+            language.tag,
+            get_romanizer(),
+            DB_PATH,
+            entity_id=entity_id,
+            country=country,
+        )
+    )
     if not entities:
         outcome = LookupOutcome.NO_MATCH
     elif any(e.outcome is LookupOutcome.FOUND for e in entities):
         outcome = LookupOutcome.FOUND
     else:
         outcome = LookupOutcome.NO_TARGET_NAME
-    return LookupResult(outcome=outcome, entities=entities, language=language)
+    return LookupResult(
+        outcome=outcome, entities=entities, language=language, country=country
+    )
+
+
+def _canonical_entity_id(entity_id: str) -> str:
+    canonical = entity_id.strip().upper()
+    if not re.fullmatch(r"Q?[1-9][0-9]*", canonical):
+        raise InvalidInput(
+            f"entity ID {entity_id!r}: expected a Wikidata QID or a GeoNames ID"
+        )
+    return canonical
+
+
+def _known_country(code: str) -> str:
+    canonical = code.strip().upper()
+    with closing(get_conn(DB_PATH)) as conn:
+        known = conn.execute(
+            "SELECT 1 FROM country_codes WHERE code = ?", (canonical,)
+        ).fetchone()
+    if not known:
+        raise InvalidInput(
+            f"country {code!r}: expected an ISO 3166-1 alpha-2 code, such as 'DE'"
+        )
+    return canonical
 
 
 @_operation("language")
