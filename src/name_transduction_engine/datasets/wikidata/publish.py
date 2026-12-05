@@ -381,7 +381,9 @@ def _release_body(manifest: dict[str, Any], files: list[_File]) -> str:
         "",
         (
             "Each file's SHA-256 is listed in manifest.json. Wikidata content "
-            "is CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing)."
+            "is CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing); this "
+            "dataset is released under CC0 1.0 too "
+            "(https://creativecommons.org/publicdomain/zero/1.0/)."
         ),
     ]
     return "\n".join(lines)

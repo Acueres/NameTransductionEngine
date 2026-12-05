@@ -11,3 +11,6 @@ wheels/
 
 # Data folder
 /data
+
+# Project docs (copies of the claude.ai project docs; not tracked for now)
+/docs
