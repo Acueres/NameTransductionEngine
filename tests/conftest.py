@@ -6,8 +6,8 @@ real loaders from the extracts in tests/fixtures/:
 - geonames/: eight places and their alternate names, in the GeoNames format,
   plus the country features of seven countries (Imperium Romanum historical)
 - wikidata/: real records from the 20261026 dataset, trimmed to 19 languages
-  (Moscow, Tokyo, Istanbul and Beijing are classified historical_admin there,
-  the United States historical_country), with the country items the places
+  (Moscow, Tokyo, Istanbul, Beijing and the United States are reclassified as
+  extractor version 3 does: historical there), with the country items the places
   link to, Sevastopol (two countries) and the Roman Empire, these trimmed to
   English and Latin
 

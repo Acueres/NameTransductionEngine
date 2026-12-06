@@ -37,14 +37,13 @@ from . import classes as C
 
 # Bump when the records produced from the same dump would change. A build
 # in progress with another version is restarted rather than mixed
-EXTRACTOR_VERSION: Final[int] = 2
+EXTRACTOR_VERSION: Final[int] = 3
 
 # `"P31"` appears as the claims key and in every P31 snak; the item value
 # follows within a few hundred bytes. Whitespace-tolerant on purpose
 _P31_MARK: Final = b'"P31"'
 _ITEM_VALUE_RE: Final = re.compile(rb'"(?:numeric-id"\s*:\s*|id"\s*:\s*"Q)(\d+)')
 _P31_WINDOW: Final = 400  # bytes after the property mark that hold its value
-_P31_GAP: Final = 50_000  # max distance between consecutive P31 statements
 _COORD_MARK: Final = b'"P625"'
 _GAZETTEER_MARKS: Final = tuple(
     f'"{prop}"'.encode()
@@ -122,7 +121,8 @@ class Extractor:
         claims = entity.get("claims") or {}
 
         classes = _dedupe(_item_values(claims, C.P_INSTANCE_OF))
-        kind = self._best_kind(classes)
+        defunct = _is_defunct(claims)
+        kind = self._classify(claims, classes, defunct)
         ids = _external_ids(claims)
         has_gazetteer = any(source in C.GAZETTEER_SOURCES for source in ids)
 
@@ -138,7 +138,7 @@ class Extractor:
         group = spec.group
 
         start, end = _period(claims, group)
-        if group == C.PLACE and _is_defunct(claims):
+        if group == C.PLACE and defunct:
             group = C.HISTORICAL_PLACE
 
         if group in C.GEO_GROUPS:
@@ -187,15 +187,28 @@ class Extractor:
         self.stats[f"kept:{group}"] += 1
         return record
 
-    def _best_kind(self, classes: list[str]) -> str | None:
-        best: str | None = None
-        for q in classes:
-            kind = self.kinds.get(q)
-            if kind is not None and (
-                best is None or self.priority[kind] < self.priority[best]
-            ):
-                best = kind
+    def _classify(
+        self, claims: dict, classes: list[str], defunct: bool
+    ) -> str | None:
+        # A class with an end date no longer applies (Georgia: republic of the
+        # Soviet Union), unless no other class is known
+        kinds = self._known_kinds(_current_classes(claims)) or self._known_kinds(
+            classes
+        )
+        if not kinds:
+            return None
+        best = min(kinds, key=self.priority.__getitem__)
+        if best in C.HISTORICAL_KINDS and not defunct:
+            # Historical kinds come first in priority, but what a living place
+            # used to be does not make it historical (Hamburg: free imperial
+            # city). Having inhabitants tells it from a ruin (Petra)
+            living = kinds & C.LIVING_KINDS
+            if living and _population(claims):
+                return min(living, key=self.priority.__getitem__)
         return best
+
+    def _known_kinds(self, classes: list[str]) -> set[str]:
+        return {self.kinds[q] for q in classes if q in self.kinds}
 
 
 # Gates on records
@@ -240,7 +253,9 @@ def _p31_ids(line: bytes) -> list[str]:
         match = _ITEM_VALUE_RE.search(line, i, i + _P31_WINDOW)
         if match:
             out.append("Q" + match.group(1).decode("ascii"))
-        i = line.find(_P31_MARK, i + len(_P31_MARK), i + _P31_GAP)
+        # To the end of the line: in large entities (Canada) a P31 qualifier
+        # can come 80 KB before the first P31 statement
+        i = line.find(_P31_MARK, i + len(_P31_MARK))
     return out
 
 
@@ -284,6 +299,20 @@ def _item_id(value: Any) -> str | None:
 def _item_values(claims: dict, prop: str) -> list[str]:
     out = []
     for stmt in _statements(claims, prop):
+        qid = _item_id(_value(stmt))
+        if qid:
+            out.append(qid)
+    return out
+
+
+def _current_classes(claims: dict) -> list[str]:
+    """P31 values of the statements without an end date"""
+    out = []
+    for stmt in _statements(claims, C.P_INSTANCE_OF):
+        ends = (stmt.get("qualifiers") or {}).get(C.P_END) or ()
+        # An end at an unknown date ("somevalue") is an end; "novalue" is not
+        if any(snak.get("snaktype") != "novalue" for snak in ends):
+            continue
         qid = _item_id(_value(stmt))
         if qid:
             out.append(qid)

@@ -251,19 +251,23 @@ def compact_lines(directory: Path) -> list[bytes]:
     return sorted(lines)
 
 
-def test_interrupted_build_gives_the_same_dataset(dump, tmp_path, monkeypatch):
-    classes = tmp_path / "classes.tsv"
-    C.write_class_map(
-        {
-            "Q515": "city",
-            "Q532": "village",
-            "Q3024240": "historical_country",
-            "Q8502": "mountain",
-        },
-        "test",
-        classes,
-    )
-    monkeypatch.setattr(C, "CLASSES_PATH", classes)
+CLASSES = {
+    "Q515": "city",
+    "Q532": "village",
+    "Q3024240": "historical_country",
+    "Q8502": "mountain",
+}
+
+
+@pytest.fixture
+def classes(tmp_path, monkeypatch) -> Path:
+    path = tmp_path / "classes.tsv"
+    C.write_class_map(CLASSES, "test", path)
+    monkeypatch.setattr(C, "CLASSES_PATH", path)
+    return path
+
+
+def test_interrupted_build_gives_the_same_dataset(dump, tmp_path, classes):
 
     def run(name, **kw):
         options = BuildOptions(
@@ -293,3 +297,58 @@ def test_interrupted_build_gives_the_same_dataset(dump, tmp_path, monkeypatch):
             break
         assert steps < 200
     assert compact_lines(tmp_path / "resumed" / "compact") == expected
+
+
+def test_class_file_is_refreshed_once_per_run(dump, tmp_path, classes, monkeypatch):
+    """A resumed run must keep the class file it started with, or it would
+    start over every time"""
+    refreshes = []
+
+    def refresh():
+        # A different file each time, as if Wikidata kept changing
+        refreshes.append(1)
+        extra = {f"Q{900_000 + len(refreshes)}": "city"}
+        C.write_class_map({**CLASSES, **extra}, "test", classes)
+
+    monkeypatch.setattr(C, "refresh_class_map", refresh)
+    classes.unlink()  # unusable to begin with, as after a change of the rules
+
+    def run(**kw):
+        options = BuildOptions(
+            source=str(dump),
+            work_dir=tmp_path / "work",
+            compact_dir=tmp_path / "compact",
+            refresh_classes=True,
+            **kw,
+        )
+        assert build_wikidata_compact(options) == 0
+        return json.loads((tmp_path / "work" / "state.json").read_text())
+
+    assert run(stop_after_gb=0.0002)["status"] == "running"
+    assert run(stop_after_gb=0.0002)["status"] == "running"
+    assert run()["status"] == "finished"
+    run()  # nothing left to do
+    assert len(refreshes) == 1
+
+
+def test_refinalize_keeps_the_provenance_of_the_shards(dump, tmp_path, classes):
+    options = dict(
+        source=str(dump),
+        work_dir=tmp_path / "work",
+        compact_dir=tmp_path / "compact",
+    )
+
+    def manifest():
+        return json.loads((tmp_path / "compact" / "manifest.json").read_text())
+
+    assert build_wikidata_compact(BuildOptions(**options)) == 0
+    built = manifest()
+    # The class file changes, but the shards were classified with the old one
+    C.write_class_map({**CLASSES, "Q1": "city"}, "test", classes)
+    assert build_wikidata_compact(BuildOptions(**options, refinalize=True)) == 0
+    assert manifest()["dataset_id"] == built["dataset_id"]
+    assert manifest()["classes"] == built["classes"]
+    # It does not need the class file at all
+    classes.unlink()
+    assert build_wikidata_compact(BuildOptions(**options, refinalize=True)) == 0
+    assert manifest()["dataset_id"] == built["dataset_id"]

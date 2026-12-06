@@ -10,7 +10,8 @@ build state and the compact dataset's manifest.
 Kinds are listed in priority order. A class reachable from several roots gets
 the first kind that reaches it (an "ancient city" is also a "city"; the
 historical kind comes first, so it wins). An entity with several P31 classes
-gets the highest-priority kind among them.
+gets the highest-priority kind among them, with exceptions for classes that no
+longer apply and for historical classes of living places (extract.py).
 
 Two gate levels:
 - the extraction gate (`extract_gate`) runs while reading the dump. It is
@@ -135,8 +136,16 @@ GAZETTEER_SOURCES: Final[frozenset[str]] = frozenset(
     {"pleiades", "dare", "trismegistos", "topostext"}
 )
 
-# Properties any of which makes a place locatable when it has no coordinates
-GEO_SIGNAL_PROPERTIES: Final[tuple[str, ...]] = ("P17", "P131", "P706", "P30")
+# Properties any of which makes a place locatable when it has no coordinates.
+# For many historical states the capital (P36) is the only one
+GEO_SIGNAL_PROPERTIES: Final[tuple[str, ...]] = (
+    "P17",
+    "P131",
+    "P706",
+    "P30",
+    "P36",
+    "P1376",
+)
 
 # Expected English labels, checked by `nte data build wikidata-classes`
 PROPERTY_LABELS: Final[dict[str, str]] = {
@@ -478,11 +487,64 @@ EXCLUDED_ROOTS: Final[tuple[tuple[str, str], ...]] = (
     ("Q14897293", "fictional entity"),
 )
 
+# Subtrees kept even inside an electoral unit subtree. Wikidata has many real
+# divisions there (U.S. states, French communes, Brazilian municipalities)
+# beside the constituencies; these roots tell them apart, where the broader
+# "administrative territorial entity" does not
+ELECTORAL_ROOT: Final = "Q192611"
+ELECTORAL_EXCEPTIONS: Final[tuple[tuple[str, str], ...]] = (
+    ("Q10864048", "first-level administrative division"),
+    ("Q12357832", "second-level administrative division"),
+    ("Q12357920", "third-level administrative division"),
+    ("Q14757767", "fourth-level administrative division"),
+    ("Q15284", "municipality"),
+)
+
+# Subtrees that never get a historical kind. A former capital is usually a
+# living city, but Wikidata has the class under "former administrative
+# territorial entity", and "capital of Russia" under the class
+NOT_HISTORICAL_ROOTS: Final[tuple[tuple[str, str], ...]] = (
+    ("Q27554677", "former capital"),
+)
+
+# Classes whose group is checked before a new class file replaces the old one.
+# The file mirrors Wikidata's class tree on the day it is made, and one bad
+# edit high in the tree moves thousands of places: for a while in October 2026
+# the divisions of China were "former administrative territorial entities"
+CHECKED_CLASSES: Final[tuple[tuple[str, str, str], ...]] = (
+    ("Q6256", "country", PLACE),
+    ("Q515", "city", PLACE),
+    ("Q5119", "capital city", PLACE),
+    ("Q532", "village", PLACE),
+    ("Q4022", "river", PLACE),
+    ("Q35657", "U.S. state", PLACE),
+    ("Q484170", "commune of France", PLACE),
+    ("Q3184121", "municipality of Brazil", PLACE),
+    ("Q2039348", "municipality of the Netherlands", PLACE),
+    ("Q1615742", "province of China", PLACE),
+    ("Q748149", "prefecture-level city of China", PLACE),
+    ("Q735428", "town in China", PLACE),
+    ("Q4442912", "capital of Russia", PLACE),
+    ("Q3024240", "historical country", HISTORICAL_PLACE),
+    ("Q15661340", "ancient city", HISTORICAL_PLACE),
+)
+
 EARTH_QID: Final = "Q2"
 
 SPEC_BY_KIND: Final[dict[str, KindSpec]] = {
     spec.kind: spec for spec in (*KIND_SPECS, GAZETTEER_KIND)
 }
+
+HISTORICAL_KINDS: Final[frozenset[str]] = frozenset(
+    spec.kind for spec in KIND_SPECS if spec.group == HISTORICAL_PLACE
+)
+
+# Current kinds that win over a historical one when the place is inhabited and
+# has no end date (extract.py). The generic ones (admin, region) do not: they
+# fit a historical place just as well
+LIVING_KINDS: Final[frozenset[str]] = frozenset(
+    {"country", "city", "admin1", "town", "village", "hamlet"}
+)
 
 
 def rules_fingerprint() -> str:
@@ -493,7 +555,12 @@ def rules_fingerprint() -> str:
         h.update(f"{spec.group}|{spec.kind}|{spec.subclasses}|".encode())
         h.update(",".join(q for q, _ in spec.roots).encode())
         h.update(b"\n")
-    h.update(b"exclude:" + ",".join(q for q, _ in EXCLUDED_ROOTS).encode())
+    for label, roots in (
+        ("exclude", EXCLUDED_ROOTS),
+        ("electoral", ELECTORAL_EXCEPTIONS),
+        ("not_historical", NOT_HISTORICAL_ROOTS),
+    ):
+        h.update(f"{label}:{','.join(q for q, _ in roots)}\n".encode())
     return h.hexdigest()[:16]
 
 
@@ -584,9 +651,18 @@ def load_class_map(path: Path | None = None) -> ClassMap:
         rules=rules,
         generated_at=meta.get("generated_at", ""),
         endpoint=meta.get("endpoint", ""),
-        sha256=hashlib.sha256(raw).hexdigest(),
+        sha256=_content_hash(rules, kinds),
         counts=counts,
     )
+
+
+def _content_hash(rules: str, kinds: dict[str, str]) -> str:
+    """Independent of when and where the file was made, so that regenerating
+    it without changes does not restart a build"""
+    h = hashlib.sha256(f"{rules}\n".encode())
+    for qid, kind in sorted(kinds.items()):
+        h.update(f"{qid}\t{kind}\n".encode())
+    return h.hexdigest()
 
 
 def write_class_map(
@@ -664,7 +740,8 @@ def _check_labels(session, endpoint: str) -> set[str]:
     expected: dict[str, str] = {}
     for spec in KIND_SPECS:
         expected.update(dict(spec.roots))
-    expected.update(dict(EXCLUDED_ROOTS))
+    for roots in (EXCLUDED_ROOTS, ELECTORAL_EXCEPTIONS, NOT_HISTORICAL_ROOTS):
+        expected.update(dict(roots))
     expected.update(PROPERTY_LABELS)
 
     labels: dict[str, str] = {}
@@ -724,6 +801,21 @@ def _closure(session, endpoint: str, root: str, subclasses: bool) -> set[str]:
     return found
 
 
+def _check_classes(kinds: dict[str, str]) -> None:
+    wrong = []
+    for qid, label, group in CHECKED_CLASSES:
+        kind = kinds.get(qid)
+        got = SPEC_BY_KIND[kind].group if kind else None
+        if got != group:
+            wrong.append(f"{qid} ({label}) is {got or 'missing'}, expected {group}")
+    if wrong:
+        raise ClassFileError(
+            "Wikidata's class tree gives unexpected kinds; the class file was "
+            f"not replaced: {'; '.join(wrong)}. Look for a recent edit to these "
+            "classes or their superclasses on Wikidata."
+        )
+
+
 def refresh_class_map(
     endpoint: str = DEFAULT_SPARQL_ENDPOINT,
     path: Path | None = None,
@@ -748,8 +840,20 @@ def refresh_class_map(
             if qid in bad_roots:
                 continue
             sub = _closure(session, endpoint, qid, True)
+            if qid == ELECTORAL_ROOT:
+                for other, _ in ELECTORAL_EXCEPTIONS:
+                    if other not in bad_roots:
+                        sub -= _closure(session, endpoint, other, True)
             print(f"  exclude {qid} ({label}): {len(sub):,} classes")
             excluded |= sub
+
+        not_historical: set[str] = set()
+        for qid, label in NOT_HISTORICAL_ROOTS:
+            if qid in bad_roots:
+                continue
+            sub = _closure(session, endpoint, qid, True)
+            print(f"  not historical {qid} ({label}): {len(sub):,} classes")
+            not_historical |= sub
 
         kinds: dict[str, str] = {}
         for spec in KIND_SPECS:
@@ -767,6 +871,8 @@ def refresh_class_map(
                         f"kind's root and stays {kinds[qid]!r}"
                     )
                 sub = _closure(session, endpoint, qid, spec.subclasses)
+                if spec.group == HISTORICAL_PLACE:
+                    sub -= not_historical
                 new = 0
                 for c in sub:
                     if c in excluded or c in kinds:
@@ -778,6 +884,7 @@ def refresh_class_map(
                     f"{new:,} assigned here"
                 )
 
+        _check_classes(kinds)
         write_class_map(kinds, endpoint, path)
         print(f"Wrote {len(kinds):,} classes to {path}")
 

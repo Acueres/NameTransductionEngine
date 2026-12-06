@@ -21,6 +21,10 @@ When the dump is finished, the final gates are applied to the shards and the
 compact dataset is written to `data/build/wikidata/compact` (compact.py).
 Shards are kept, so the final gates can be changed and re-applied with
 `--refinalize` without reading the dump again.
+
+A new run first regenerates the class file (classes.py), so that a dump is
+never classified with a months-old class tree; a resumed run keeps the file it
+started with.
 """
 
 import base64
@@ -85,6 +89,7 @@ class BuildOptions:
     stop_after_gb: float | None = None
     partial: bool = False  # also write a compact dataset when stopping early
     refinalize: bool = False
+    refresh_classes: bool = False  # regenerate the class file for a new run
     checkpoint_minutes: float = 10.0
     work_dir: Path = WIKIDATA_WORK_DIR
     compact_dir: Path = WIKIDATA_COMPACT_DIR
@@ -137,6 +142,8 @@ def _new_state(dump: DumpInfo, class_map: C.ClassMap) -> dict[str, Any]:
         "extractor_version": EXTRACTOR_VERSION,
         "extract_gates": C.extract_gates_fingerprint(),
         "classes_sha256": class_map.sha256,
+        "classes_rules": class_map.rules,
+        "classes_generated_at": class_map.generated_at,
         "shards": 0,
         "resume": None,
         "position": 0,
@@ -149,12 +156,14 @@ def _new_state(dump: DumpInfo, class_map: C.ClassMap) -> dict[str, Any]:
     }
 
 
-def _incompatibility(state: dict[str, Any], class_map: C.ClassMap) -> str | None:
+def _incompatibility(
+    state: dict[str, Any], class_map: C.ClassMap | None
+) -> str | None:
     if state.get("extractor_version") != EXTRACTOR_VERSION:
         return "the extractor changed"
     if state.get("extract_gates") != C.extract_gates_fingerprint():
         return "the extraction gates changed"
-    if state.get("classes_sha256") != class_map.sha256:
+    if class_map is None or state.get("classes_sha256") != class_map.sha256:
         return "the class file changed"
     return None
 
@@ -195,7 +204,13 @@ def _remove_uncommitted(work_dir: Path, state: dict[str, Any]) -> None:
 
 
 def _build(options: BuildOptions) -> int:
-    class_map = C.load_class_map()
+    class_map: C.ClassMap | None
+    try:
+        class_map = C.load_class_map()
+    except C.ClassFileError:
+        if not options.refresh_classes:
+            raise
+        class_map = None  # made below
     session = make_session()
     work_dir = options.work_dir
     state = None if options.restart else read_state(work_dir)
@@ -242,13 +257,15 @@ def _build(options: BuildOptions) -> int:
 
     if state is not None and state["status"] == "read":
         print("[wikidata] the dump was fully read; writing the compact dataset.")
-        _finalize(options, state, class_map, partial=False)
+        _finalize(options, state, partial=False)
         state["status"] = "finished"
         _write_state(work_dir, state)
         return 0
 
     if state is None:
         dump = explicit or resolve_latest_dump(session, options.mirror)
+        if options.refresh_classes:
+            class_map = _refresh_classes(class_map)
         _reset_work_dir(work_dir)
         state = _new_state(dump, class_map)
         _shard_dir(work_dir).mkdir(parents=True, exist_ok=True)
@@ -276,7 +293,7 @@ def _build(options: BuildOptions) -> int:
     if outcome == "finished":
         state["status"] = "read"  # a crash during finalize resumes here
         _write_state(work_dir, state)
-        _finalize(options, state, class_map, partial=False)
+        _finalize(options, state, partial=False)
         state["status"] = "finished"
         _write_state(work_dir, state)
         return 0
@@ -284,8 +301,24 @@ def _build(options: BuildOptions) -> int:
         return 130
     # stopped early (--stop-after-gb)
     if options.partial:
-        _finalize(options, state, class_map, partial=True)
+        _finalize(options, state, partial=True)
     return 0
+
+
+def _refresh_classes(current: C.ClassMap | None) -> C.ClassMap:
+    """The class file, regenerated if possible. `current` is the usable one
+    there is, if any"""
+    try:
+        C.refresh_class_map()
+        return C.load_class_map()
+    except (RuntimeError, OSError) as exc:  # ClassFileError, network errors
+        if current is None:
+            raise BuildError(f"could not make the class file: {exc}") from exc
+        print(
+            f"[wikidata] warning: could not refresh the class file ({exc}); "
+            f"using the one generated {current.generated_at}."
+        )
+        return current
 
 
 def _explicit_dump(options: BuildOptions, session) -> DumpInfo | None:
@@ -308,21 +341,23 @@ def _refinalize(options: BuildOptions) -> int:
     if state is None or not committed_shards(options.work_dir, state):
         print("[wikidata] no build shards to refinalize; run a build first.")
         return 1
-    class_map = C.load_class_map()
+    try:
+        class_map = C.load_class_map()
+    except C.ClassFileError:
+        class_map = None
     reason = _incompatibility(state, class_map)
     if reason is not None:
         print(
             f"[wikidata] note: {reason} since the shards were built; the final "
             "gates are applied to the shards as they are."
         )
-    _finalize(options, state, class_map, partial=state["status"] != "finished")
+    _finalize(options, state, partial=state["status"] not in ("read", "finished"))
     return 0
 
 
 def _finalize(
     options: BuildOptions,
     state: dict[str, Any],
-    class_map: C.ClassMap,
     *,
     partial: bool,
 ) -> None:
@@ -336,7 +371,13 @@ def _finalize(
         shards,
         options.compact_dir,
         dump=dump,
-        classes=class_map,
+        # What the shards were made with, not what is current
+        extractor_version=state["extractor_version"],
+        classes={
+            "sha256": state["classes_sha256"],
+            "rules": state.get("classes_rules", ""),
+            "generated_at": state.get("classes_generated_at", ""),
+        },
         extraction_stats=dict(state.get("stats", {})),
         partial=partial,
         progress=progress,

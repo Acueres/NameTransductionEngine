@@ -111,6 +111,7 @@ def cmd_data_build(args: argparse.Namespace) -> int:
             stop_after_gb=args.stop_after_gb,
             partial=args.partial,
             refinalize=args.refinalize,
+            refresh_classes=not args.keep_classes,
             checkpoint_minutes=args.checkpoint_minutes,
         )
         try:
@@ -119,7 +120,11 @@ def cmd_data_build(args: argparse.Namespace) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
     if args.target == "wikidata-classes":
-        refresh_wikidata_classes(endpoint=args.endpoint, forecast=args.forecast)
+        try:
+            refresh_wikidata_classes(endpoint=args.endpoint, forecast=args.forecast)
+        except ClassFileError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
     elif args.target == "models":
         ensure_models(args.force)
     return 0
@@ -562,6 +567,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="rewrite the compact dataset from the build shards with the "
         "current final gates, without reading the dump",
+    )
+    wd.add_argument(
+        "--keep-classes",
+        action="store_true",
+        help="use the class file as it is instead of regenerating it when a "
+        "new run starts",
     )
     wd.add_argument(
         "--checkpoint-minutes",

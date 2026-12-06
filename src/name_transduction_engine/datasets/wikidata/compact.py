@@ -32,7 +32,7 @@ from typing import Any, Final, Iterable, Iterator
 import orjson
 
 from . import classes as C
-from .extract import EXTRACTOR_VERSION, passes_final_gate
+from .extract import passes_final_gate
 
 FORMAT: Final[str] = "nte-wikidata-compact"
 FORMAT_VERSION: Final[int] = 1
@@ -183,13 +183,15 @@ def write_compact(
     target: Path,
     *,
     dump: dict[str, Any],
-    classes: C.ClassMap,
+    extractor_version: int,
+    classes: dict[str, str],
     extraction_stats: dict[str, int],
     partial: bool,
     progress: float,
 ) -> dict[str, Any]:
     """Apply the final gates to the shard records and write a compact
-    dataset to `target`, replacing any previous one only when complete"""
+    dataset to `target`, replacing any previous one only when complete.
+    `extractor_version` and `classes` are those the shards were made with"""
     snapshot = dump["snapshot"]
     work = target.with_name(target.name + ".part")
     if work.exists():
@@ -229,7 +231,7 @@ def write_compact(
 
     final_gates = C.final_gates_fingerprint()
     dataset_id = (
-        f"{snapshot}-x{EXTRACTOR_VERSION}-c{classes.sha256[:8]}-g{final_gates[:8]}"
+        f"{snapshot}-x{extractor_version}-c{classes['sha256'][:8]}-g{final_gates[:8]}"
         + (f"-partial{int(progress * 1000)}" if partial else "")
     )
     manifest = {
@@ -241,12 +243,8 @@ def write_compact(
         "progress": round(progress, 4),
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "dump": dump,
-        "extractor_version": EXTRACTOR_VERSION,
-        "classes": {
-            "sha256": classes.sha256,
-            "rules": classes.rules,
-            "generated_at": classes.generated_at,
-        },
+        "extractor_version": extractor_version,
+        "classes": classes,
         "final_gates": final_gates,
         "groups": groups,
         "dropped_by_final_gate": dict(dropped.most_common()),

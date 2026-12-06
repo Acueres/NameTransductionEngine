@@ -3,9 +3,9 @@
 #
 # Expects: a system user `nte`, the repository cloned to
 # /opt/nte/NameTransductionEngine with its uv environment in .venv inside it
-# (`uv sync`), the class file in data/raw/wikidata/ there
-# (`nte data build wikidata-classes`), and systemd 254 or newer
-# (ImportCredential=; Debian 13 has 257).
+# (`uv sync`), and systemd 254 or newer (ImportCredential=; Debian 13 has
+# 257). Each new run regenerates the class file in data/raw/wikidata/ there
+# (SPARQL, a few minutes); if that fails, the existing file is used.
 #
 # GitHub token, for publishing: a fine-grained token limited to the
 # repository, with "Contents: Read and write". Store it root-only; systemd
