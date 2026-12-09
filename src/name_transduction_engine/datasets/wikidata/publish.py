@@ -38,7 +38,6 @@ from typing import Any, Final
 import requests
 
 from name_transduction_engine.paths import WIKIDATA_COMPACT_DIR
-from . import classes as C
 from .compact import MANIFEST_NAME, parse_manifest, read_manifest, sha256_file
 from .github import (
     Asset,
@@ -351,39 +350,35 @@ def _release_name(manifest: dict[str, Any]) -> str:
 
 
 def _release_body(manifest: dict[str, Any], files: list[_File]) -> str:
+    """The release notes. They must contain the dataset ID: a draft is
+    recognized by it (`_publish`)"""
     s = manifest["snapshot"]
     sizes = {f.name: f.size for f in files}
     lines = [
         f"Compact Wikidata dataset built from the dump of {s[:4]}-{s[4:6]}-{s[6:]}.",
-        (
-            "NTE downloads it with `nte data fetch wikidata` (or `nte init` "
-            "when nothing is downloaded yet) and loads it into names.sqlite."
-        ),
         "",
-        f"- Dataset: `{manifest['dataset_id']}`",
-        f"- Built: {manifest.get('built_at', '?')}",
-        f"- Dump: {manifest.get('dump', {}).get('url', '?')}",
-        (
-            f"- Extractor version {manifest.get('extractor_version', '?')}, "
-            f"class file `{manifest.get('classes', {}).get('sha256', '?')[:12]}`"
-        ),
-        "",
-        "| Group | Records | Size | Loaded |",
-        "|---|---:|---:|---|",
+        "| Group | Records | Size |",
+        "|---|---:|---:|",
     ]
     for group, entry in manifest["groups"].items():
         size = sum(sizes.get(part["name"], 0) for part in entry["files"])
-        loaded = "yes" if group in C.LOADED_GROUPS else "no"
-        lines.append(
-            f"| {group} | {entry['records']:,} | {size / 1024**2:,.1f} MiB | {loaded} |"
-        )
+        lines.append(f"| {group} | {entry['records']:,} | {size / 1024**2:,.1f} MiB |")
+    dump = manifest.get("dump", {}).get("url")
+    source = f" from [{dump.rsplit('/', 1)[-1]}]({dump})" if dump else ""
     lines += [
         "",
         (
-            "Each file's SHA-256 is listed in manifest.json. Wikidata content "
-            "is CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing); this "
-            "dataset is released under CC0 1.0 too "
-            "(https://creativecommons.org/publicdomain/zero/1.0/)."
+            f"Dataset `{manifest['dataset_id']}`, extractor version "
+            f"{manifest.get('extractor_version', '?')}, built "
+            f"{manifest.get('built_at', '?')[:10]}{source}. manifest.json lists "
+            "every file with its SHA-256."
+        ),
+        "",
+        (
+            "Wikidata content is "
+            "[CC0](https://www.wikidata.org/wiki/Wikidata:Licensing); "
+            "this dataset is released under "
+            "[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) too."
         ),
     ]
     return "\n".join(lines)
