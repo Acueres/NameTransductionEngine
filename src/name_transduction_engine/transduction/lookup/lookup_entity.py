@@ -1,18 +1,8 @@
 from dataclasses import dataclass, field
-from enum import StrEnum
-from typing import NamedTuple
+
 from .lookup_name import LookupName
-
-
-class LookupOutcome(StrEnum):
-    FOUND = "found"  # a name in the target language
-    NO_TARGET_NAME = "no_target_name"  # found, but no name in that language
-    NO_MATCH = "no_match"  # no entity has a name equal to the input
-
-
-class Country(NamedTuple):
-    code: str  # ISO 3166-1 alpha-2, or XK
-    name: str  # English, from CLDR
+from .lookup_outcome import LookupOutcome
+from .country import Country
 
 
 @dataclass(frozen=True)
@@ -35,7 +25,10 @@ class LookupEntity:
     # names), used as reading hints by the romanizer
     reference_names: tuple[str, ...] = ()
 
-    # Follows from `names`; never passed in
+    linked_geonameids: tuple[str, ...] = ()
+    linked_qids: tuple[str, ...] = ()
+
+    # Follows from `names`
     outcome: LookupOutcome = field(init=False)
 
     def __post_init__(self) -> None:

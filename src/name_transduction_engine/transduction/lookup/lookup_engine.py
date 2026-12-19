@@ -5,11 +5,13 @@ from dataclasses import replace
 from itertools import groupby
 from operator import attrgetter
 from pathlib import Path
+from collections.abc import Callable
 
 from ..db import run_query
 from .lookup_entity import Country, LookupEntity
 from .lookup_name import LookupName
 from .lookup_candidate import LookupCandidate
+from .lookup_place import LookupPlace
 from name_transduction_engine.normalization.name_normalization import normalize_name
 from name_transduction_engine.normalization.language_code_normalization import (
     LanguageTag,
@@ -90,7 +92,13 @@ SELECT
             ORDER BY alternate_name_id
             LIMIT 5
         ) en
-    ), '')                                      AS reference_names
+    ), '')                                      AS reference_names,
+    NULL                                        AS linked_geonameids,
+    (
+        SELECT group_concat(qid, '|')
+        FROM wikidata_geonames
+        WHERE geonames_id = rg.geonameid
+    )                                           AS linked_qids
 FROM resolved_geonames rg
 JOIN geoname gn ON gn.geonameid = rg.geonameid
 LEFT JOIN alternate_name alt
@@ -131,7 +139,13 @@ SELECT DISTINCT
             ORDER BY name
             LIMIT 5
         ) en
-    ) AS reference_names
+    )                                           AS reference_names,
+    (
+        SELECT group_concat(CAST(geonames_id AS TEXT), '|')
+        FROM wikidata_geonames
+        WHERE qid = rw.qid
+    )                                           AS linked_geonameids,
+    NULL                                        AS linked_qids
 FROM resolved_wikidata rw
 JOIN wikidata_entity wd ON wd.qid = rw.qid
 LEFT JOIN wikidata_name wd_name
@@ -141,7 +155,6 @@ LEFT JOIN wikidata_name wd_name
    AND (:script  IS NULL OR wd_name.lang_script  = :script)
    AND (:region  IS NULL OR wd_name.lang_region  = :region)
    AND (:variant IS NULL OR wd_name.lang_variant = :variant)
-
 ORDER BY
     source,
     entity_order,
@@ -189,7 +202,7 @@ ORDER BY ec.source, ec.entity_id, cc.code
 """
 
 
-def lookup_name(
+def lookup_place_name(
     name: str | None,
     language_tag: LanguageTag,
     romanizer: Romanizer,
@@ -197,13 +210,17 @@ def lookup_name(
     *,
     entity_id: str | None = None,
     country: str | None = None,
-) -> list[LookupEntity]:
+) -> list[LookupPlace]:
     candidates = _load_candidates(db_path, name, entity_id, language_tag)
     entities = _group_lookup_candidates(candidates)
+
     entities = _add_countries(db_path, entities)
+
+    places = _group_places(entities)
     if country is not None:
-        entities = _filter_by_country(entities, country)
-    return _romanize_lookup_names(entities, romanizer, query_name=name)
+        places = _filter_by_country(places, country)
+
+    return _romanize_lookup_names(places, romanizer, query_name=name)
 
 
 def _load_candidates(
@@ -236,15 +253,19 @@ def _load_candidates(
             longitude=_optional_float(row.longitude),
             language_code=_language_code(row),
             candidate_name=_optional_str(row.candidate_name),
-            reference_names=_split_names(row.reference_names),
+            reference_names=_split_values(row.reference_names),
+            linked_geonameids=_split_values(row.linked_geonameids, sorting_key=int),
+            linked_qids=_split_values(
+                row.linked_qids, sorting_key=lambda q: int(q[1:])
+            ),
         )
         for row in df.itertuples(index=False)
     ]
 
 
-def _filter_by_country(entities: list[LookupEntity], code: str) -> list[LookupEntity]:
-    matches = [e for e in entities if any(c.code == code for c in e.countries)]
-    unknown = [e for e in entities if not e.countries]
+def _filter_by_country(places: list[LookupPlace], code: str) -> list[LookupPlace]:
+    matches = [e for e in places if any(c.code == code for c in e.countries)]
+    unknown = [e for e in places if not e.countries]
     return matches + unknown
 
 
@@ -317,42 +338,80 @@ def _group_lookup_candidates(
                 longitude=first.longitude,
                 names=names,
                 reference_names=first.reference_names,
+                linked_geonameids=first.linked_geonameids,
+                linked_qids=first.linked_qids,
             )
         )
 
     return entities
 
 
-def _romanize_lookup_names(
-    entities: list[LookupEntity],
-    rm: Romanizer,
-    query_name: str | None = None,
-) -> list[LookupEntity]:
-    """Romanize every name. The romanizer also gets the entity's
-    reference names and the query (which resolved to this entity) as hints"""
-    result: list[LookupEntity] = []
+def _group_places(entities: list[LookupEntity]) -> list[LookupPlace]:
+    places: dict[str, list[LookupEntity]] = {}
 
     for entity in entities:
-        hints = (*entity.reference_names, *([query_name] if query_name else []))
-        romanized_names = tuple(
-            LookupName(
-                name=n.name,
-                romanization=(rm.romanize(n.name, n.language_code, hints)),
-                language_code=n.language_code,
-            )
-            for n in entity.names
-        )
+        if entity.source == "geonames" and entity.linked_qids:
+            key = entity.linked_qids[0]
+        else:
+            key = entity.entity_id
 
-        result.append(replace(entity, names=romanized_names))
+        if key in places:
+            places[key].append(entity)
+        else:
+            places[key] = [entity]
+
+    return [
+        LookupPlace(
+            place_id=id,
+            entities=tuple(entities),
+            countries=tuple(
+                sorted(list({country for e in entities for country in e.countries}))
+            ),
+        )
+        for id, entities in places.items()
+    ]
+
+
+def _romanize_lookup_names(
+    places: list[LookupPlace],
+    rm: Romanizer,
+    query_name: str | None = None,
+) -> list[LookupPlace]:
+    result: list[LookupPlace] = []
+
+    for place in places:
+        entities: list[LookupEntity] = []
+
+        for entity in place.entities:
+            hints = (*entity.reference_names, *([query_name] if query_name else []))
+            romanized_names = tuple(
+                LookupName(
+                    name=n.name,
+                    romanization=(rm.romanize(n.name, n.language_code, hints)),
+                    language_code=n.language_code,
+                )
+                for n in entity.names
+            )
+
+            entities.append(replace(entity, names=romanized_names))
+
+        result.append(replace(place, entities=tuple(entities)))
 
     return result
 
 
-def _split_names(value) -> tuple[str, ...]:
+def _split_values(
+    value, sorting_key: Callable[[str], int] | None = None
+) -> tuple[str, ...]:
     text = _optional_str(value)
     if not text:
         return ()
-    return tuple(dict.fromkeys(n for n in text.split("|") if n))
+    result = tuple(dict.fromkeys(n for n in text.split("|") if n))
+
+    if sorting_key is not None:
+        return tuple(sorted(result, key=sorting_key))
+
+    return result
 
 
 def _optional_float(value) -> float | None:

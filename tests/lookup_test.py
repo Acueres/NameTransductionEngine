@@ -18,7 +18,11 @@ from name_transduction_engine.transduction.service import (
 
 
 def by_id(result):
-    return {(e.source, e.entity_id): e for e in result.entities}
+    return {(e.source, e.entity_id): e for p in result.places for e in p.entities}
+
+
+def by_place(result):
+    return {p.place_id: [e.entity_id for e in p.entities] for p in result.places}
 
 
 def names(entity):
@@ -34,20 +38,51 @@ def test_entity_hop_russian_to_ossetian():
     assert names(entities["wikidata", "Q649"]) == [("Мæскуы", "os")]
 
 
-def test_ambiguous_name_gives_one_group_per_entity_in_fixed_order():
+def test_ambiguous_name_gives_separate_places_in_fixed_order():
     result = get_lookup_result("en", "Moscow")
-    keys = [(e.source, e.entity_id) for e in result.entities]
+    ids = [p.place_id for p in result.places]
+    keys = [[(e.source, e.entity_id) for e in p.entities] for p in result.places]
 
-    assert len(keys) == len(set(keys)) > 20  # never merged
-    assert {("geonames", "524901"), ("geonames", "5601538")} <= set(keys)
-    # GeoNames before Wikidata, then IDs numerically
-    assert keys == sorted(keys, key=lambda k: (k[0], int(k[1].lstrip("Q"))))
+    assert len(ids) == len(set(ids)) > 20  # different places are never merged
+    assert by_place(result)["Q649"] == ["524901", "Q649"]
+    assert by_place(result)["Q499927"] == ["5601538", "Q499927"]
+    # GeoNames before Wikidata, then IDs numerically: inside each place, and
+    # between places by their first entity
+    for group in (*keys, [k[0] for k in keys]):
+        assert group == sorted(group, key=lambda k: (k[0], int(k[1].lstrip("Q"))))
+
+
+def test_linked_entities_form_one_place():
+    # Q1726 also links to 6559171, which is not in the database
+    (place,) = get_lookup_result("de", "Munich").places
+
+    assert place.place_id == "Q1726"
+    assert [e.entity_id for e in place.entities] == ["2867714", "Q1726"]
+    assert all(("München", "de") in names(e) for e in place.entities)
+    assert place.countries == (("DE", "Germany"),)  # both entities give it
+
+
+def test_geonames_entry_with_two_qids_joins_the_lowest():
+    # Both the city (Q406) and the province (Q534799) claim 745042; they stay
+    # two places
+    places = by_place(get_lookup_result("tr", "Istanbul"))
+    assert places == {"Q406": ["745042", "745044", "Q406"], "Q534799": ["Q534799"]}
+
+
+def test_place_id_does_not_depend_on_the_query():
+    # A GeoNames entry is keyed by its linked item however it was found
+    for query in ({"name": "Munich"}, {"entity_id": "2867714"}, {"entity_id": "Q1726"}):
+        assert list(by_place(get_lookup_result("de", **query))) == ["Q1726"]
+
+
+def test_unlinked_geonames_entry_is_keyed_by_its_own_id():
+    assert by_place(get_lookup_result("en", "Pisa")) == {"3170647": ["3170647"]}
 
 
 def test_resolves_on_any_wikidata_name_type():
     # A Russian alias of Moscow; retrieval returns labels only
     result = get_lookup_result("en", "Первопрестольная")
-    assert [names(e) for e in result.entities] == [[("Moscow", "en")]]
+    assert [names(e) for e in by_id(result).values()] == [[("Moscow", "en")]]
 
 
 def test_resolves_on_historic_geonames_names():
@@ -81,20 +116,25 @@ def test_no_target_name():
     result = get_lookup_result("kk", "Munich")
 
     assert result.outcome is LookupOutcome.NO_TARGET_NAME
-    assert len(result.entities) == 2
-    assert all(e.outcome is LookupOutcome.NO_TARGET_NAME for e in result.entities)
-    assert all(e.names == () for e in result.entities)
+    (place,) = result.places
+    assert place.outcome is LookupOutcome.NO_TARGET_NAME
+    assert len(place.entities) == 2
+    assert all(e.outcome is LookupOutcome.NO_TARGET_NAME for e in place.entities)
+    assert all(e.names == () for e in place.entities)
 
 
 def test_mixed_entity_outcomes():
-    entities = by_id(get_lookup_result("sr-Latn", "Belgrade"))
+    result = get_lookup_result("sr-Latn", "Belgrade")
+    entities = by_id(result)
 
     assert entities["wikidata", "Q3711"].outcome is LookupOutcome.FOUND
     assert entities["geonames", "792680"].outcome is LookupOutcome.NO_TARGET_NAME
+    # One named entity is enough for the place
+    assert [p.outcome for p in result.places] == [LookupOutcome.FOUND]
 
 
-def codes(entity):
-    return [c.code for c in entity.countries]
+def codes(entity_or_place):
+    return [c.code for c in entity_or_place.countries]
 
 
 def test_countries_from_geonames_and_wikidata():
@@ -113,26 +153,31 @@ def test_countries_from_geonames_and_wikidata():
 
 
 def test_place_with_two_countries():
-    (entity,) = get_lookup_result("en", "Sevastopol").entities
-    assert codes(entity) == ["RU", "UA"]
+    result = get_lookup_result("en", "Sevastopol")
+    (place,) = result.places
+
+    assert codes(by_id(result)["geonames", "694423"]) == ["UA"]
+    assert codes(by_id(result)["wikidata", "Q7525"]) == ["RU", "UA"]
+    assert codes(place) == ["RU", "UA"]  # the union, sorted, each once
 
 
 def test_historical_country_gives_no_country():
     # GeoNames gives the Roman Empire a present-day code (IT)
-    entities = by_id(get_lookup_result("en", "Imperium Romanum"))
+    (place,) = get_lookup_result("en", "Imperium Romanum").places
 
-    assert entities["geonames", "8354456"].countries == ()
-    assert entities["wikidata", "Q2277"].countries == ()
+    assert [e.entity_id for e in place.entities] == ["8354456", "Q2277"]
+    assert [e.countries for e in place.entities] == [(), ()]
+    assert place.countries == ()
 
 
 def test_entity_id_skips_the_resolve_step():
-    (entity,) = get_lookup_result("os", entity_id="q649").entities
+    (entity,) = by_id(get_lookup_result("os", entity_id="q649")).values()
 
     assert (entity.source, entity.entity_id) == ("wikidata", "Q649")
     assert names(entity) == [("Мæскуы", "os")]
     assert codes(entity) == ["RU"]
 
-    (entity,) = get_lookup_result("os", entity_id="524901").entities
+    (entity,) = by_id(get_lookup_result("os", entity_id="524901")).values()
     assert (entity.source, names(entity)) == ("geonames", [("Мæскуы", "os")])
 
 
@@ -153,11 +198,11 @@ def test_name_or_valid_entity_id_required(name, entity_id):
 
 def test_country_filter():
     result = get_lookup_result("en", "Moscow", country="us")
-    found = [codes(e) for e in result.entities]
+    found = [codes(p) for p in result.places]
     in_us = found.count(["US"])
 
     assert result.country == "US"
-    # Entities in the US first, then those whose country is unknown; the
+    # Places in the US first, then those whose country is unknown; the
     # Russian Moscows are dropped
     assert in_us >= 2
     assert found[in_us:] == [[]] * (len(found) - in_us)
@@ -166,13 +211,14 @@ def test_country_filter():
 
 def test_two_countries_match_either():
     for code in ("RU", "UA"):
-        (entity,) = get_lookup_result("en", "Sevastopol", country=code).entities
-        assert entity.entity_id == "Q7525"
+        # GeoNames gives only UA: the filter keeps or drops whole places
+        result = get_lookup_result("en", "Sevastopol", country=code)
+        assert by_place(result) == {"Q7525": ["694423", "Q7525"]}
 
 
 def test_country_filter_can_drop_everything():
     result = get_lookup_result("en", "Munich", country="JP")
-    assert (result.outcome, result.entities) == (LookupOutcome.NO_MATCH, ())
+    assert (result.outcome, result.places) == (LookupOutcome.NO_MATCH, ())
 
 
 @pytest.mark.parametrize("country", ["XX", "EU", "DEU", ""])
@@ -184,7 +230,7 @@ def test_unknown_country_is_invalid(country):
 def test_no_match():
     result = get_lookup_result("en", "Atlantis")
     assert result.outcome is LookupOutcome.NO_MATCH
-    assert result.entities == ()
+    assert result.places == ()
 
 
 def test_language_resolves_by_name():

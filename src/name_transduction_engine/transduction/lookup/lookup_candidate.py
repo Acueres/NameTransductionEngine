@@ -16,3 +16,6 @@ class LookupCandidate:
 
     # The entity's GeoNames primary name and English names
     reference_names: tuple[str, ...] = ()
+
+    linked_geonameids: tuple[str, ...] = ()
+    linked_qids: tuple[str, ...] = ()

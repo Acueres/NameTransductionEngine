@@ -3,8 +3,10 @@ real loaders from the extracts in tests/fixtures/:
 
 - language_codes/: the IANA registry and GeoNames language list, complete
 - country_codes/: the CLDR 49 English territory names, complete
-- geonames/: eight places and their alternate names, in the GeoNames format,
-  plus the country features of seven countries (Imperium Romanum historical)
+- geonames/: eleven places and their alternate names, in the GeoNames format
+  (Istanbul Province, 745042, is linked from two Wikidata items; Sevastopol has
+  one country here and two in Wikidata; Pisa has no Wikidata link), plus the
+  country features of seven countries (Imperium Romanum historical)
 - wikidata/: real records from the 20261026 dataset, trimmed to 19 languages
   (Moscow, Tokyo, Istanbul, Beijing and the United States are reclassified as
   extractor version 3 does: historical there), with the country items the places

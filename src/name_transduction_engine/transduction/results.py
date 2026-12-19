@@ -1,10 +1,8 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from name_transduction_engine.transduction.lookup.lookup_entity import (
-    LookupEntity,
-    LookupOutcome,
-)
+from name_transduction_engine.transduction.lookup.lookup_outcome import LookupOutcome
+from name_transduction_engine.transduction.lookup.lookup_place import LookupPlace
 from name_transduction_engine.transliteration.romanization import Romanization
 from name_transduction_engine.normalization.language_code_normalization import (
     LanguageQuery,
@@ -16,7 +14,7 @@ from name_transduction_engine.datasets.language_codes.info import RawTagCount
 @dataclass(frozen=True)
 class LookupResult:
     outcome: LookupOutcome
-    entities: tuple[LookupEntity, ...]
+    places: tuple[LookupPlace, ...]
     language: LanguageQuery
     # The country filter applied, if any (canonical code). Under it, entities
     # with no countries are unverified: kept after those in the country

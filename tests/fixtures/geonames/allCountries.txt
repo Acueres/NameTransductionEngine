@@ -13,3 +13,6 @@
 5601538	Moscow	Moscow		46.73239	-117.00017	P	PPLA2	US		ID	057			25146			America/Los_Angeles	2024-01-01
 6252001	United States	United States		39.76	-98.5	A	PCLI	US		00				327167434				2024-01-01
 8354456	Imperium Romanum	Imperium Romanum		41.89	12.49	A	PCLH	IT		00				0				2024-01-01
+745042	İstanbul	Istanbul		41.03508	28.98331	A	ADM1	TR		34				15907951			Europe/Istanbul	2024-01-01
+694423	Sevastopol	Sevastopol		44.60795	33.52134	P	PPLA	UA		20				547820			Europe/Simferopol	2024-01-01
+3170647	Pisa	Pisa		43.70853	10.4036	P	PPLA2	IT		16				109960			Europe/Rome	2024-01-01

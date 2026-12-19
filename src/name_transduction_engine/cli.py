@@ -171,14 +171,14 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         print(f"error: {exc}; run `nte init`", file=sys.stderr)
         return 1
 
-    entities = result.entities
+    places = result.places
     query = f"name={args.name!r}" if args.name is not None else f"id={args.entity_id}"
     country = f" country={result.country}" if result.country else ""
     print(
         f"[lookup] {query} "
         f"to={result.language.tag}"
         f"{country} "
-        f"entities={len(entities)}"
+        f"places={len(places)}"
     )
 
     for note in result.language.notes:
@@ -188,32 +188,39 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         print("[result] no match")
         return 0
 
-    for entity in entities:
-        if entity.outcome is LookupOutcome.NO_TARGET_NAME and not args.all:
+    for place in places:
+        if place.outcome is LookupOutcome.NO_TARGET_NAME and not args.all:
             continue
 
-        location = ""
-        if entity.latitude is not None and entity.longitude is not None:
-            location = f" coords=({entity.latitude:.5f}, {entity.longitude:.5f})"
+        entities = place.entities
+        countries = ", ".join(f"{c.name} ({c.code})" for c in place.countries)
 
-        countries = ", ".join(f"{c.name} ({c.code})" for c in entity.countries)
         if not countries:
-            # Under --country, kept but not known to be in that country
             countries = "unknown, unverified" if result.country else "unknown"
-        print(
-            f"[entity] source={entity.source} "
-            f"id={entity.entity_id} "
-            f"type={entity.entity_type} "
-            f"countries={countries}"
-            f"{location}"
-        )
 
-        if entity.outcome is LookupOutcome.NO_TARGET_NAME:
-            print(f"  [name] no name for language={result.language.tag}")
-            continue
+        print(f"[place] id={place.place_id} " f"countries={countries}")
 
-        for name in entity.names:
-            print(f"  [name] {_format_name(name)} lang={name.language_code}")
+        for entity in entities:
+            if entity.outcome is LookupOutcome.NO_TARGET_NAME and not args.all:
+                continue
+
+            location = ""
+            if entity.latitude is not None and entity.longitude is not None:
+                location = f"coords=({entity.latitude:.5f}, {entity.longitude:.5f})"
+
+            print(
+                f"\t[entity] source={entity.source} "
+                f"id={entity.entity_id} "
+                f"type={entity.entity_type} "
+                f"{location}"
+            )
+
+            if entity.outcome is LookupOutcome.NO_TARGET_NAME:
+                print(f"\t\t[name] no name for language={result.language.tag}")
+                continue
+
+            for name in entity.names:
+                print(f"\t\t[name] {_format_name(name)} lang={name.language_code}")
 
     return 0
 

@@ -13,10 +13,9 @@ def run(capsys, *argv):
 def test_lookup(capsys):
     code, out, _ = run(capsys, "lookup", "Москва", "--to", "os")
     assert code == 0
-    assert (
-        "[entity] source=geonames id=524901 type=P, PPLC countries=Russia (RU)" in out
-    )
-    assert "  [name] Мæскуы (Mæskuy) lang=os" in out
+    assert "[place] id=Q649 countries=Russia (RU)\n" in out
+    assert "\t[entity] source=geonames id=524901 type=P, PPLC coords=(" in out
+    assert "\t\t[name] Мæскуы (Mæskuy) lang=os\n" in out
 
 
 def test_lookup_no_match(capsys):
@@ -27,21 +26,33 @@ def test_lookup_no_match(capsys):
 
 def test_lookup_all_shows_entities_without_names(capsys):
     _, out, _ = run(capsys, "lookup", "Munich", "--to", "kk")
-    assert "[entity]" not in out
+    assert "[place]" not in out
 
     _, out, _ = run(capsys, "lookup", "Munich", "--to", "kk", "--all")
-    assert out.count("  [name] no name for language=kk") == 2
+    assert out.count("[place]") == 1
+    assert out.count("\t[entity]") == 2
+    assert out.count("\t\t[name] no name for language=kk\n") == 2
+
+
+def test_lookup_hides_nameless_entities_of_a_found_place(capsys):
+    # Only Wikidata has Belgrade in sr-Latn
+    _, out, _ = run(capsys, "lookup", "Belgrade", "--to", "sr-Latn")
+    assert "source=wikidata id=Q3711" in out
+    assert "source=geonames" not in out
+
+    _, out, _ = run(capsys, "lookup", "Belgrade", "--to", "sr-Latn", "--all")
+    assert "source=geonames id=792680" in out
 
 
 def test_lookup_by_entity_id(capsys):
     code, out, _ = run(capsys, "lookup", "--entity-id", "Q649", "--to", "os")
     assert code == 0
-    assert out.startswith("[lookup] id=Q649 to=os entities=1\n")
+    assert out.startswith("[lookup] id=Q649 to=os places=1\n")
 
 
 def test_lookup_country_marks_unverified(capsys):
     _, out, _ = run(capsys, "lookup", "Moscow", "--to", "en", "--country", "us")
-    assert out.startswith("[lookup] name='Moscow' to=en country=US entities=")
+    assert out.startswith("[lookup] name='Moscow' to=en country=US places=")
     assert "countries=United States (US)" in out
     assert "countries=unknown, unverified" in out
     assert "Russia" not in out

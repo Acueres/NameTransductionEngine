@@ -12,7 +12,7 @@ def test_name_resolves_with_coverage():
 
     assert result.language.tag.lang == "fa"
     assert result.language.notes == ("language name 'persian' resolved to 'fa'",)
-    assert result.counts == {"geonames": 2, "wikidata": 37}
+    assert result.counts == {"geonames": 2, "wikidata": 38}
     assert result.suggestion is None
 
 
@@ -26,7 +26,7 @@ def test_script_subtag_excludes_other_scripts():
     result = get_language_result("zh-Hant")
     excluded = {t.raw.raw_tag for t in result.tags if not t.counted}
 
-    assert result.counts == {"wikidata": 10}
+    assert result.counts == {"wikidata": 11}
     assert "zh-hans" in excluded
 
 
@@ -50,7 +50,7 @@ def test_list():
 
     assert result.sources == ("geonames", "wikidata")
     assert result.languages[0].code == "en"  # most names first
-    assert languages["os"].counts == {"geonames": 1, "wikidata": 9}
+    assert languages["os"].counts == {"geonames": 1, "wikidata": 10}
 
 
 def test_search():

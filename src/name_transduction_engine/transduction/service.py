@@ -34,7 +34,7 @@ from name_transduction_engine.normalization.language_code_normalization import (
     resolve_user_language,
 )
 from name_transduction_engine.paths import DB_PATH
-from name_transduction_engine.transduction.lookup.lookup_engine import lookup_name
+from name_transduction_engine.transduction.lookup.lookup_engine import lookup_place_name
 from name_transduction_engine.transduction.lookup.lookup_entity import LookupOutcome
 from name_transduction_engine.transliteration.romanization import (
     IDENTITY,
@@ -137,8 +137,8 @@ def get_lookup_result(
     if country is not None:
         country = _known_country(country)
 
-    entities = tuple(
-        lookup_name(
+    places = tuple(
+        lookup_place_name(
             name,
             language.tag,
             get_romanizer(),
@@ -147,14 +147,14 @@ def get_lookup_result(
             country=country,
         )
     )
-    if not entities:
+    if not places:
         outcome = LookupOutcome.NO_MATCH
-    elif any(e.outcome is LookupOutcome.FOUND for e in entities):
+    elif any(e.outcome is LookupOutcome.FOUND for e in places):
         outcome = LookupOutcome.FOUND
     else:
         outcome = LookupOutcome.NO_TARGET_NAME
     return LookupResult(
-        outcome=outcome, entities=entities, language=language, country=country
+        outcome=outcome, places=places, language=language, country=country
     )
 
 
