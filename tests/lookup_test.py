@@ -80,9 +80,12 @@ def test_unlinked_geonames_entry_is_keyed_by_its_own_id():
 
 
 def test_resolves_on_any_wikidata_name_type():
-    # A Russian alias of Moscow; retrieval returns labels only
+    # A Russian alias of Moscow, on Q649 only; retrieval returns labels only,
+    # and the place brings in its GeoNames entry
     result = get_lookup_result("en", "Первопрестольная")
-    assert [names(e) for e in by_id(result).values()] == [[("Moscow", "en")]]
+
+    assert by_place(result) == {"Q649": ["524901", "Q649"]}
+    assert names(by_id(result)["wikidata", "Q649"]) == [("Moscow", "en")]
 
 
 def test_resolves_on_historic_geonames_names():
@@ -171,14 +174,48 @@ def test_historical_country_gives_no_country():
 
 
 def test_entity_id_skips_the_resolve_step():
-    (entity,) = by_id(get_lookup_result("os", entity_id="q649")).values()
+    # Either ID gives the whole place
+    for entity_id in ("q649", "524901"):
+        result = get_lookup_result("os", entity_id=entity_id)
+        (place,) = result.places
 
-    assert (entity.source, entity.entity_id) == ("wikidata", "Q649")
-    assert names(entity) == [("Мæскуы", "os")]
-    assert codes(entity) == ["RU"]
+        assert by_place(result) == {"Q649": ["524901", "Q649"]}
+        assert [names(e) for e in place.entities] == [[("Мæскуы", "os")]] * 2
+        assert codes(place) == ["RU"]
 
-    (entity,) = by_id(get_lookup_result("os", entity_id="524901")).values()
-    assert (entity.source, names(entity)) == ("geonames", [("Мæскуы", "os")])
+
+def test_entity_id_gives_the_same_place_as_the_name():
+    by_name = by_place(get_lookup_result("de", "Munich"))
+    for entity_id in ("Q1726", "2867714"):
+        assert by_place(get_lookup_result("de", entity_id=entity_id)) == by_name
+
+
+def test_geonames_entry_claimed_twice_completes_only_its_owner():
+    # 745042 belongs to the city (Q406), not the province (Q534799)
+    city = {"Q406": ["745042", "745044", "Q406"]}
+    for entity_id in ("745042", "745044", "Q406"):
+        assert by_place(get_lookup_result("tr", entity_id=entity_id)) == city
+
+    province = get_lookup_result("tr", entity_id="Q534799")
+    assert by_place(province) == {"Q534799": ["Q534799"]}
+
+
+def test_owner_is_the_lowest_qid_as_a_number():
+    # 1816670 is claimed by Q956 (Beijing) and Q7334692 (Shuntian Fu), which
+    # sorts first as text
+    for entity_id in ("1816670", "Q956"):
+        result = get_lookup_result("en", entity_id=entity_id)
+        assert by_place(result) == {"Q956": ["1816670", "Q956"]}
+
+    result = get_lookup_result("en", entity_id="Q7334692")
+    assert by_place(result) == {"Q7334692": ["Q7334692"]}
+
+
+def test_name_on_one_entity_finds_the_whole_place():
+    # Only the GeoNames entry has this name (Wikidata: 평양시); the place
+    # brings in its owner
+    result = get_lookup_result("ko", "평양")
+    assert by_place(result) == {"Q18808": ["1871856", "Q18808"]}
 
 
 def test_unknown_entity_id_is_no_match():

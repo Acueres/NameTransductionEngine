@@ -26,7 +26,7 @@ def test_script_subtag_excludes_other_scripts():
     result = get_language_result("zh-Hant")
     excluded = {t.raw.raw_tag for t in result.tags if not t.counted}
 
-    assert result.counts == {"wikidata": 11}
+    assert result.counts == {"wikidata": 12}
     assert "zh-hans" in excluded
 
 

@@ -16,3 +16,4 @@
 745042	İstanbul	Istanbul		41.03508	28.98331	A	ADM1	TR		34				15907951			Europe/Istanbul	2024-01-01
 694423	Sevastopol	Sevastopol		44.60795	33.52134	P	PPLA	UA		20				547820			Europe/Simferopol	2024-01-01
 3170647	Pisa	Pisa		43.70853	10.4036	P	PPLA2	IT		16				109960			Europe/Rome	2024-01-01
+1816670	Beijing	Beijing		39.9075	116.39723	P	PPLC	CN		22				18960744			Asia/Shanghai	2024-01-01

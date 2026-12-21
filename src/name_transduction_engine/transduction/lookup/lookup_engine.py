@@ -23,9 +23,18 @@ from name_transduction_engine.paths import DB_PATH
 
 # Resolve (step 1): every entity with any name, in any language, equal to
 # the normalized input, or the one entity with the given ID (:geonameid or
-# :qid; the parameters not given are NULL and match nothing). Retrieve
-# (step 2): that entity's names in the requested language. The optional
+# :qid; the parameters not given are NULL and match nothing). Complete the
+# places: add each found entity's place owner and everything the owner owns,
+# so a place has the same entities however it was found. Retrieve (step 2):
+# those entities' names in the requested language. The optional
 # script/region/variant filters narrow step 2 only.
+#
+# Place owner: a Wikidata item owns itself; a GeoNames entry belongs to its
+# lowest linked QID (compared as numbers), or to itself when it has no link.
+# `_group_places` keys places by the same rule; the two must agree. Owners are
+# not followed further: a GeoNames entry claimed by two items (Istanbul ADM1,
+# by the city and the province) stays with the lowest, and the other item's
+# place does not pull it in.
 #
 # Wikidata: step 1 matches every name type (labels, aliases, official and
 # historical names: "Tsargrad" finds Istanbul); step 2 returns labels only.
@@ -40,7 +49,7 @@ from name_transduction_engine.paths import DB_PATH
 # Countries come from a second query over the grouped entities (COUNTRY_QUERY).
 
 NAME_QUERY = """
-WITH resolved_geonames AS (
+WITH direct_geonames AS (
     SELECT geonameid
     FROM geoname
     WHERE normalized_name = :name_norm
@@ -58,7 +67,7 @@ WITH resolved_geonames AS (
     WHERE geonameid = :geonameid
 ),
 
-resolved_wikidata AS (
+direct_wikidata AS (
     SELECT qid
     FROM wikidata_name
     WHERE normalized_name = :name_norm
@@ -68,6 +77,36 @@ resolved_wikidata AS (
     SELECT qid
     FROM wikidata_entity
     WHERE qid = :qid
+),
+
+resolved_wikidata AS (
+    SELECT qid
+    FROM direct_wikidata
+
+    UNION
+
+    SELECT 'Q' || MIN(CAST(substr(link.qid, 2) AS INTEGER))
+    FROM direct_geonames dg
+    JOIN wikidata_geonames link ON link.geonames_id = dg.geonameid
+    GROUP BY dg.geonameid
+),
+
+resolved_geonames AS (
+    SELECT geonameid
+    FROM direct_geonames
+
+    UNION
+
+    SELECT link.geonames_id
+    FROM resolved_wikidata rw
+    JOIN wikidata_geonames link ON link.qid = rw.qid
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM wikidata_geonames other
+        WHERE other.geonames_id = link.geonames_id
+          AND CAST(substr(other.qid, 2) AS INTEGER)
+            < CAST(substr(link.qid, 2) AS INTEGER)
+    )
 )
 
 SELECT
@@ -350,6 +389,8 @@ def _group_places(entities: list[LookupEntity]) -> list[LookupPlace]:
     places: dict[str, list[LookupEntity]] = {}
 
     for entity in entities:
+        # The place owner, as NAME_QUERY completes places (linked_qids is
+        # sorted numerically)
         if entity.source == "geonames" and entity.linked_qids:
             key = entity.linked_qids[0]
         else:
