@@ -1,3 +1,4 @@
+import math
 import sqlite3
 
 from pathlib import Path
@@ -19,6 +20,18 @@ from .schema import LANGUAGE_TAG_TABLE, TABLES
 # with, and the compact dataset that was loaded
 REGISTRY_FINGERPRINT_KEY = "wikidata_language_registry_fingerprint"
 DATASET_ID_KEY = "wikidata_dataset_id"
+
+# The rules that drop wrong GeoNames links after loading (see
+# drop_distant_geonames_links). Raise the version when they change: a database
+# loaded with other rules is then reloaded
+LINK_RULES_VERSION = "1"
+LINK_RULES_KEY = "wikidata_link_rules_version"
+
+# A settlement linked to a GeoNames entry farther than this is a wrong link
+# (Cluj-Napoca to Kuan District, Laos). Other kinds keep their links: a river
+# or a region is large, and its two points can lie far apart
+SETTLEMENT_KINDS = ("city", "town", "village", "hamlet", "settlement")
+MAX_SETTLEMENT_LINK_KM = 100
 
 REQUIRED_TABLES = {*TABLES, LANGUAGE_TAG_TABLE, "build_metadata"}
 
@@ -163,6 +176,7 @@ def load_compact_dataset(
             _flush(conn, rows)
 
     _flush(conn, rows)
+    drop_distant_geonames_links(conn)
 
     report = canon.report()
     write_language_tag_report(conn, LANGUAGE_TAG_TABLE, report)
@@ -176,6 +190,65 @@ def load_compact_dataset(
             f"Skipped {len(invalid_geonames_ids):,} non-numeric GeoNames IDs "
             f"(P1566), e.g. {examples}"
         )
+
+
+def drop_distant_geonames_links(conn: sqlite3.Connection) -> None:
+    """Drop the GeoNames links of settlements whose GeoNames entry lies over
+    MAX_SETTLEMENT_LINK_KM away."""
+    has_geonames = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'geoname'"
+    ).fetchone()
+    if has_geonames is None:
+        print("GeoNames is not loaded: GeoNames links not checked for distance.")
+        return
+
+    conn.create_function("distance_km", 4, _distance_km, deterministic=True)
+    kinds = ", ".join("?" * len(SETTLEMENT_KINDS))
+    distant = conn.execute(
+        f"""
+        SELECT qid, geonames_id, km
+        FROM (
+            SELECT link.qid, link.geonames_id,
+                   distance_km(e.lat, e.lon, g.latitude, g.longitude) AS km
+            FROM wikidata_geonames link
+            JOIN wikidata_entity e ON e.qid = link.qid
+            JOIN geoname g ON g.geonameid = link.geonames_id
+            WHERE e.kind IN ({kinds})
+              AND e.lat IS NOT NULL AND e.lon IS NOT NULL
+              AND g.latitude IS NOT NULL AND g.longitude IS NOT NULL
+        )
+        WHERE km > ?
+        ORDER BY km DESC
+        """,
+        (*SETTLEMENT_KINDS, MAX_SETTLEMENT_LINK_KM),
+    ).fetchall()
+    conn.executemany(
+        "DELETE FROM wikidata_geonames WHERE qid = ? AND geonames_id = ?",
+        [(qid, geonames_id) for qid, geonames_id, _ in distant],
+    )
+    conn.commit()
+
+    if distant:
+        examples = ", ".join(
+            f"{qid}-{geonames_id} ({km:,.0f} km)"
+            for qid, geonames_id, km in distant[:5]
+        )
+        print(
+            f"Dropped {len(distant):,} GeoNames links of settlements over "
+            f"{MAX_SETTLEMENT_LINK_KM} km away, e.g. {examples}"
+        )
+
+
+def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance (haversine, mean Earth radius)"""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = phi2 - phi1
+    dlambda = math.radians(lon2 - lon1)
+    h = (
+        math.sin(dphi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    )
+    return 2 * 6371.0088 * math.asin(min(1.0, math.sqrt(h)))
 
 
 def _to_geonames_id(value) -> int | None:
@@ -207,6 +280,7 @@ def write_build_metadata(
     metadata = {
         REGISTRY_FINGERPRINT_KEY: registry.fingerprint,
         DATASET_ID_KEY: dataset.dataset_id,
+        LINK_RULES_KEY: LINK_RULES_VERSION,
         "wikidata_entity_count": count("wikidata_entity"),
         "wikidata_name_count": count("wikidata_name"),
     }
@@ -242,8 +316,9 @@ def loaded_dataset_id(db_path: Path) -> str | None:
 
 
 def is_wikidata_ready(db_path: Path, expected_dataset_id: str | None = None) -> bool:
-    """The tables exist, are filled, match the current language registry and,
-    when `expected_dataset_id` is given, were loaded from that dataset"""
+    """The tables exist, are filled, match the current language registry and
+    link rules and, when `expected_dataset_id` is given, were loaded from that
+    dataset"""
     if not db_path.exists():
         return False
 
@@ -265,14 +340,18 @@ def is_wikidata_ready(db_path: Path, expected_dataset_id: str | None = None) -> 
 
             metadata = dict(
                 conn.execute(
-                    "SELECT key, value FROM build_metadata WHERE key IN (?, ?)",
-                    (REGISTRY_FINGERPRINT_KEY, DATASET_ID_KEY),
+                    "SELECT key, value FROM build_metadata WHERE key IN (?, ?, ?)",
+                    (REGISTRY_FINGERPRINT_KEY, DATASET_ID_KEY, LINK_RULES_KEY),
                 )
             )
             # The `lang` columns were built with the current language registry
             current = stored_registry_fingerprint(conn)
             built_with = metadata.get(REGISTRY_FINGERPRINT_KEY)
             if built_with is None or current is None or built_with != current:
+                return False
+
+            # The GeoNames links were checked with the current rules
+            if metadata.get(LINK_RULES_KEY) != LINK_RULES_VERSION:
                 return False
 
             if (

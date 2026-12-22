@@ -211,6 +211,18 @@ def test_owner_is_the_lowest_qid_as_a_number():
     assert by_place(result) == {"Q7334692": ["Q7334692"]}
 
 
+def test_distant_settlement_link_is_dropped():
+    # Wikidata links Cluj-Napoca to Kuan District, Laos, 7,673 km away
+    result = get_lookup_result("ro", entity_id="Q100188")
+    (place,) = result.places
+
+    assert by_place(result) == {"Q100188": ["681290", "Q100188"]}
+    assert codes(place) == ["RO"]
+
+    kuan = get_lookup_result("ro", entity_id="11550487")
+    assert by_place(kuan) == {"11550487": ["11550487"]}
+
+
 def test_name_on_one_entity_finds_the_whole_place():
     # Only the GeoNames entry has this name (Wikidata: 평양시); the place
     # brings in its owner

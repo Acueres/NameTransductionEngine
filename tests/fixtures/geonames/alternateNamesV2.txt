@@ -44,3 +44,7 @@
 1000044	745044	la	Constantinopolis				1		
 1000045	745042	tr	İstanbul	1					
 1000046	745042	en	Istanbul	1					
+402305	681290	de	Klausenburg	1					
+1603187	681290	ro	Cluj-Napoca						
+1987299	681290	ru	Клуж-Напока						
+6129584	681290	ro	Cluj			1			
