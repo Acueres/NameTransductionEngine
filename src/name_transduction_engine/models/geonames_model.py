@@ -142,7 +142,7 @@ def is_model_ready(
 def ensure_model(spec: GeoNamesModelSpec, force: bool = False) -> None:
     title = spec.title
     if not force and is_model_ready(spec):
-        print(f"{title} is ready: {spec.path}")
+        print(f"{title} is ready.")
         return
     if not is_geonames_ready(DB_PATH):
         raise RuntimeError(

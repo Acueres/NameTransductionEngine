@@ -69,7 +69,7 @@ def ensure_wikidata_sqlite(force: bool = False) -> None:
             raise RuntimeError("Wikidata compact dataset is missing after download.")
 
     if not force and is_wikidata_ready(DB_PATH, dataset.dataset_id):
-        print(f"Wikidata is ready: {DB_PATH}")
+        print("Wikidata is ready.")
         return
 
     print("Wikidata missing, outdated or invalid. Rebuilding from scratch...")
@@ -98,7 +98,7 @@ def ensure_wikidata_sqlite(force: bool = False) -> None:
     if not is_wikidata_ready(DB_PATH, dataset.dataset_id):
         raise RuntimeError("Wikidata build finished, but validation failed.")
 
-    print(f"Wikidata built successfully: {DB_PATH}")
+    print("Wikidata built successfully.")
 
 
 def _read_registry_or_explain(conn: sqlite3.Connection) -> LanguageRegistry:

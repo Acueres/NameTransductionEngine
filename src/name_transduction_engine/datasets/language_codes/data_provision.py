@@ -48,7 +48,7 @@ def ensure_language_codes_sqlite(force=False) -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     if not force and is_language_codes_ready(DB_PATH, current_language_codes_source()):
-        print(f"Language codes are ready: {DB_PATH}")
+        print("Language codes are ready.")
         return
 
     print("Language codes missing, outdated or invalid. Rebuilding from scratch...")
@@ -79,4 +79,4 @@ def ensure_language_codes_sqlite(force=False) -> None:
     if not is_language_codes_ready(DB_PATH, current_language_codes_source()):
         raise RuntimeError("Language codes build finished, but validation failed.")
 
-    print(f"Language codes built successfully: {DB_PATH}")
+    print("Language codes built successfully.")

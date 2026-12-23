@@ -36,7 +36,7 @@ def ensure_geonames_sqlite(force=False) -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     if not force and is_geonames_ready(DB_PATH, current_geonames_source()):
-        print(f"GeoNames is ready: {DB_PATH}")
+        print("GeoNames is ready.")
         return
 
     print("GeoNames missing, outdated or invalid. Rebuilding from scratch...")
@@ -73,7 +73,7 @@ def ensure_geonames_sqlite(force=False) -> None:
     if not is_geonames_ready(DB_PATH, current_geonames_source()):
         raise RuntimeError("GeoNames build finished, but validation failed.")
 
-    print(f"GeoNames built successfully: {DB_PATH}")
+    print("GeoNames built successfully.")
 
 
 def _read_registry_or_explain(conn: sqlite3.Connection):

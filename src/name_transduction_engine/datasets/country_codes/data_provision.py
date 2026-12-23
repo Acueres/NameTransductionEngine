@@ -18,7 +18,7 @@ def ensure_country_codes_sqlite(force=False) -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     if not force and is_country_codes_ready(DB_PATH):
-        print(f"Country codes are ready: {DB_PATH}")
+        print("Country codes are ready")
         return
 
     print("Country codes missing, outdated or invalid. Rebuilding...")
@@ -36,4 +36,4 @@ def ensure_country_codes_sqlite(force=False) -> None:
 
     if not is_country_codes_ready(DB_PATH):
         raise RuntimeError("Country codes build finished, but validation failed.")
-    print(f"Country codes built successfully: {DB_PATH}")
+    print("Country codes built successfully.")
