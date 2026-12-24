@@ -198,7 +198,11 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         if not countries:
             countries = "unknown, unverified" if result.country else "unknown"
 
-        print(f"[place] id={place.place_id} " f"countries={countries}")
+        print(
+            f"[place] id={place.place_id} countries={countries} "
+            f"kind={place.kind} sitelinks={place.sitelinks} "
+            f"population={place.population}"
+        )
 
         for entity in entities:
             if entity.outcome is LookupOutcome.NO_TARGET_NAME and not args.all:

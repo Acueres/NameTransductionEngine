@@ -11,6 +11,9 @@ class LookupCandidate:
     latitude: float | None
     longitude: float | None
 
+    sitelinks: int
+    population: int
+
     language_code: str | None
     candidate_name: str | None
 

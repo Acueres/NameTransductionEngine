@@ -6,7 +6,14 @@ import sqlite3
 import pytest
 
 from name_transduction_engine.datasets.availability import maintenance
+from name_transduction_engine.datasets.wikidata import classes
 from name_transduction_engine.transduction import service
+from name_transduction_engine.transduction.lookup import lookup_engine
+from name_transduction_engine.transduction.lookup.lookup_place import LookupPlace
+from name_transduction_engine.transduction.lookup.place_kind import (
+    KIND_RANK,
+    entity_kind,
+)
 from name_transduction_engine.transduction.service import (
     DataMissing,
     DataUnavailable,
@@ -41,15 +48,84 @@ def test_entity_hop_russian_to_ossetian():
 def test_ambiguous_name_gives_separate_places_in_fixed_order():
     result = get_lookup_result("en", "Moscow")
     ids = [p.place_id for p in result.places]
-    keys = [[(e.source, e.entity_id) for e in p.entities] for p in result.places]
 
     assert len(ids) == len(set(ids)) > 20  # different places are never merged
     assert by_place(result)["Q649"] == ["524901", "Q649"]
     assert by_place(result)["Q499927"] == ["5601538", "Q499927"]
-    # GeoNames before Wikidata, then IDs numerically: inside each place, and
-    # between places by their first entity
-    for group in (*keys, [k[0] for k in keys]):
-        assert group == sorted(group, key=lambda k: (k[0], int(k[1].lstrip("Q"))))
+    # Inside each place: GeoNames before Wikidata, then IDs numerically
+    for place in result.places:
+        keys = [(e.source, e.entity_id) for e in place.entities]
+        assert keys == sorted(keys, key=lambda k: (k[0], int(k[1].lstrip("Q"))))
+
+
+def test_places_are_ranked_by_notability():
+    places = get_lookup_result("en", "Moscow").places
+
+    # Russia's capital, then Moscow, Idaho
+    assert [p.place_id for p in places[:2]] == ["Q649", "Q499927"]
+    assert (places[0].kind, places[0].sitelinks) == ("settlement", 278)
+    ranks = [(-p.sitelinks, -p.population, KIND_RANK[p.kind]) for p in places]
+    assert ranks == sorted(ranks)
+
+
+def test_ranking_ties_fall_back_to_kind_then_place_id():
+    def place(place_id, kind, sitelinks=0, population=0):
+        return LookupPlace(place_id, (), (), sitelinks, population, kind)
+
+    places = [
+        place("Q7", "historical"),
+        place("Q5", "water"),
+        place("3", "water"),
+        place("Q9", "settlement"),
+        place("Q1", "admin", population=10),
+        place("Q2", "historical", sitelinks=1),
+    ]
+    ranked = [p.place_id for p in lookup_engine._rank_places(places)]
+    assert ranked == ["Q2", "Q1", "Q9", "3", "Q5", "Q7"]
+
+
+def test_place_takes_the_best_kind_of_its_entities():
+    # Istanbul's first entity is the province (ADM1), but its city entry makes
+    # the place a settlement
+    places = {p.place_id: p for p in get_lookup_result("en", "Istanbul").places}
+    assert places["Q406"].entities[0].entity_type == "A, ADM1"
+    assert places["Q406"].kind == "settlement"
+    assert places["Q534799"].kind == "admin"
+
+    (shuntian,) = get_lookup_result("en", entity_id="Q7334692").places
+    assert shuntian.kind == "historical"
+
+
+@pytest.mark.parametrize(
+    "source, entity_type, kind",
+    [
+        ("geonames", "P, PPLA", "settlement"),
+        ("geonames", "P, PPLQ", "historical"),  # abandoned
+        ("geonames", "A, ADM1H", "historical"),
+        ("geonames", "A, PCLH", "historical"),
+        ("geonames", "A, PCLI", "admin"),
+        ("geonames", "H, MRSH", "water"),  # marsh, not historical
+        ("geonames", "S, SCH", "other"),  # school, not historical
+        ("geonames", "T, ISL", "landform"),
+        ("geonames", "L, RGN", "region"),
+        ("geonames", None, "other"),
+        ("wikidata", "place, city", "settlement"),
+        ("wikidata", "place, admin1", "admin"),
+        ("wikidata", "place, river", "water"),
+        ("wikidata", "place, peninsula", "landform"),
+        ("wikidata", "place, continent", "region"),
+        ("wikidata", "historical_place, city", "historical"),
+        ("wikidata", "place, unknown_kind", "other"),
+    ],
+)
+def test_entity_kind(source, entity_type, kind):
+    assert entity_kind(source, entity_type) == kind
+
+
+def test_every_wikidata_place_kind_has_a_coarse_kind():
+    kinds = {s.kind for s in classes.KIND_SPECS if s.group == classes.PLACE}
+    unmapped = {k for k in kinds if entity_kind("wikidata", f"place, {k}") == "other"}
+    assert kinds and not unmapped
 
 
 def test_linked_entities_form_one_place():

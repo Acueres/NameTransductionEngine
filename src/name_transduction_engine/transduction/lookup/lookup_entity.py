@@ -15,6 +15,9 @@ class LookupEntity:
     latitude: float | None
     longitude: float | None
 
+    sitelinks: int
+    population: int
+
     names: tuple[LookupName, ...]
 
     # Present-day countries, sorted by code; empty when unknown. Several for

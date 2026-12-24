@@ -15,6 +15,13 @@ class LookupPlace:
     # disputed places and border features
     countries: tuple[Country, ...]
 
+    # Ranking values (AM-L8): the highest of the entities' Wikipedia
+    # sitelinks (0 for GeoNames) and population (0 when unknown), and the
+    # best-ranked coarse kind (place_kind.py)
+    sitelinks: int
+    population: int
+    kind: str
+
     # Follows from `names`
     outcome: LookupOutcome = field(init=False)
 

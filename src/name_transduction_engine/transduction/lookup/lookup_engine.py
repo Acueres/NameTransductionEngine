@@ -12,6 +12,7 @@ from .lookup_entity import Country, LookupEntity
 from .lookup_name import LookupName
 from .lookup_candidate import LookupCandidate
 from .lookup_place import LookupPlace
+from .place_kind import KIND_RANK, entity_kind
 from name_transduction_engine.normalization.name_normalization import normalize_name
 from name_transduction_engine.normalization.language_code_normalization import (
     LanguageTag,
@@ -39,7 +40,9 @@ from name_transduction_engine.paths import DB_PATH
 # Wikidata: step 1 matches every name type (labels, aliases, official and
 # historical names: "Tsargrad" finds Istanbul); step 2 returns labels only.
 #
-# Ordering: GeoNames before Wikidata, then entity ID numerically, then names in record order.
+# Row order: GeoNames before Wikidata, then entity ID numerically, then names
+# in record order. It fixes the entity order inside a place; places themselves
+# are ranked after grouping (below).
 #
 # Each row also carries the entity's reference names: the GeoNames primary
 # name and up to five English names ("|"-separated). The romanizer
@@ -47,6 +50,12 @@ from name_transduction_engine.paths import DB_PATH
 # guided by "Venice").
 #
 # Countries come from a second query over the grouped entities (COUNTRY_QUERY).
+#
+# Places are ranked by notability (AM-L8): Wikipedia sitelinks, then
+# population, then kind (settlement, admin, natural feature, historical),
+# then place ID. A place takes the highest values of its entities and the
+# best-ranked kind, so Moscow, typed historical in Wikidata, ranks as the city
+# its GeoNames entry is.
 
 NAME_QUERY = """
 WITH direct_geonames AS (
@@ -116,6 +125,8 @@ SELECT
     gn.feature_class || ', ' || gn.feature_code AS entity_type,
     gn.latitude                                 AS latitude,
     gn.longitude                                AS longitude,
+    0                                           AS sitelinks,
+    gn.population                               AS population,
     alt.lang                                    AS lang,
     alt.lang_script                             AS lang_script,
     alt.lang_region                             AS lang_region,
@@ -163,6 +174,8 @@ SELECT DISTINCT
     wd.entity_group || ', ' || wd.kind          AS entity_type,
     wd.lat                                      AS latitude,
     wd.lon                                      AS longitude,
+    wd.sitelinks                                AS sitelinks,
+    wd.population                               AS population,
     wd_name.lang                                AS lang,
     wd_name.lang_script                         AS lang_script,
     wd_name.lang_region                         AS lang_region,
@@ -255,7 +268,7 @@ def lookup_place_name(
 
     entities = _add_countries(db_path, entities)
 
-    places = _group_places(entities)
+    places = _rank_places(_group_places(entities))
     if country is not None:
         places = _filter_by_country(places, country)
 
@@ -290,6 +303,8 @@ def _load_candidates(
             entity_type=_optional_str(row.entity_type),
             latitude=_optional_float(row.latitude),
             longitude=_optional_float(row.longitude),
+            sitelinks=_int_or_zero(row.sitelinks),
+            population=_int_or_zero(row.population),
             language_code=_language_code(row),
             candidate_name=_optional_str(row.candidate_name),
             reference_names=_split_values(row.reference_names),
@@ -375,6 +390,8 @@ def _group_lookup_candidates(
                 entity_type=first.entity_type,
                 latitude=first.latitude,
                 longitude=first.longitude,
+                sitelinks=first.sitelinks,
+                population=first.population,
                 names=names,
                 reference_names=first.reference_names,
                 linked_geonameids=first.linked_geonameids,
@@ -405,6 +422,9 @@ def _group_places(entities: list[LookupEntity]) -> list[LookupPlace]:
         LookupPlace(
             place_id=id,
             entities=tuple(entities),
+            sitelinks=max([e.sitelinks for e in entities]),
+            population=max([e.population for e in entities]),
+            kind=_choose_best_kind(entities),
             countries=tuple(
                 sorted(list({country for e in entities for country in e.countries}))
             ),
@@ -441,6 +461,20 @@ def _romanize_lookup_names(
     return result
 
 
+def _choose_best_kind(entities: list[LookupEntity]) -> str:
+    # The best-ranked kind; on a tie, the first entity's (GeoNames before
+    # Wikidata)
+    kinds = [entity_kind(e.source, e.entity_type) for e in entities]
+    return min(kinds, key=KIND_RANK.__getitem__)
+
+
+def _rank_places(places: list[LookupPlace]) -> list[LookupPlace]:
+    return sorted(
+        places,
+        key=lambda p: (-p.sitelinks, -p.population, KIND_RANK[p.kind], p.place_id),
+    )
+
+
 def _split_values(
     value, sorting_key: Callable[[str], int] | None = None
 ) -> tuple[str, ...]:
@@ -457,6 +491,10 @@ def _split_values(
 
 def _optional_float(value) -> float | None:
     return None if pd.isna(value) else float(value)
+
+
+def _int_or_zero(value) -> int:
+    return 0 if pd.isna(value) else int(value)
 
 
 def _optional_str(value) -> str | None:
