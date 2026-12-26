@@ -22,6 +22,10 @@ class LookupPlace:
     population: int
     kind: str
 
+    # Under the `near` filter: km from the point to the nearest of the
+    # entities' coordinates; None without it
+    distance_km: float | None = None
+
     # Follows from `names`
     outcome: LookupOutcome = field(init=False)
 

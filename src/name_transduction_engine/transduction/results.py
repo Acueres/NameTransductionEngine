@@ -19,6 +19,12 @@ class LookupResult:
     # The country filter applied, if any (canonical code). Under it, entities
     # with no countries are unverified: kept after those in the country
     country: str | None = None
+    # The near filter applied, if any: the point and the radius used (the
+    # default when none was given); each place carries its distance_km
+    near: tuple[float, float] | None = None
+    radius_km: float | None = None
+    # The kind filter applied, if any (sorted)
+    kinds: tuple[str, ...] | None = None
 
 
 class RomanizeOutcome(StrEnum):

@@ -1,7 +1,7 @@
-import math
 import sqlite3
 
 from pathlib import Path
+from name_transduction_engine.geo import distance_km
 from name_transduction_engine.normalization.name_normalization import normalize_name
 from name_transduction_engine.normalization.language_code_normalization import (
     LanguageRegistry,
@@ -202,7 +202,7 @@ def drop_distant_geonames_links(conn: sqlite3.Connection) -> None:
         print("GeoNames is not loaded: GeoNames links not checked for distance.")
         return
 
-    conn.create_function("distance_km", 4, _distance_km, deterministic=True)
+    conn.create_function("distance_km", 4, distance_km, deterministic=True)
     kinds = ", ".join("?" * len(SETTLEMENT_KINDS))
     distant = conn.execute(
         f"""
@@ -237,18 +237,6 @@ def drop_distant_geonames_links(conn: sqlite3.Connection) -> None:
             f"Dropped {len(distant):,} GeoNames links of settlements over "
             f"{MAX_SETTLEMENT_LINK_KM} km away, e.g. {examples}"
         )
-
-
-def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance (haversine, mean Earth radius)"""
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = phi2 - phi1
-    dlambda = math.radians(lon2 - lon1)
-    h = (
-        math.sin(dphi / 2) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
-    )
-    return 2 * 6371.0088 * math.asin(min(1.0, math.sqrt(h)))
 
 
 def _to_geonames_id(value) -> int | None:

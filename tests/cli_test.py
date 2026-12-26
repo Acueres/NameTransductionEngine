@@ -1,5 +1,7 @@
 """The CLI on top of the service: output lines and exit codes"""
 
+import pytest
+
 from name_transduction_engine.datasets.availability import maintenance
 from name_transduction_engine.main import main
 
@@ -59,6 +61,42 @@ def test_lookup_country_marks_unverified(capsys):
     assert "countries=United States (US)" in out
     assert "countries=unknown, unverified" in out
     assert "Russia" not in out
+
+
+def test_lookup_near_and_kind(capsys):
+    _, out, _ = run(capsys, "lookup", "Moscow", "--to", "en", "--near", "46.73,-117")
+    assert out.startswith(
+        "[lookup] name='Moscow' to=en near=(46.73000, -117.00000) radius=50km "
+        "places=1\n"
+    )
+    assert " distance=0.3km\n" in out
+
+    _, out, _ = run(capsys, "lookup", "Istanbul", "--to", "en", "--kind", "admin,water")
+    assert out.startswith("[lookup] name='Istanbul' to=en kind=admin,water places=1\n")
+
+    # Repeated, and a negative latitude written with "="
+    _, out, _ = run(
+        capsys,
+        *("lookup", "Istanbul", "--to", "en"),
+        *("--kind", "admin", "--kind", "settlement"),
+        *("--near=-41,29", "--radius", "100"),
+    )
+    assert out.startswith(
+        "[lookup] name='Istanbul' to=en near=(-41.00000, 29.00000) radius=100km "
+        "kind=admin,settlement places=0\n"
+    )
+
+
+def test_lookup_filter_errors(capsys):
+    code, _, err = run(capsys, "lookup", "Moscow", "--to", "en", "--radius", "5")
+    assert (code, err) == (1, "error: a radius needs a point to measure from (near)\n")
+
+    code, _, err = run(capsys, "lookup", "Moscow", "--to", "en", "--kind", "town")
+    assert code == 1
+    assert err.startswith("error: kind 'town': expected one of admin, historical")
+
+    with pytest.raises(SystemExit):  # argparse: not LAT,LON
+        run(capsys, "lookup", "Moscow", "--to", "en", "--near", "46.73")
 
 
 def test_errors_exit_1(capsys):

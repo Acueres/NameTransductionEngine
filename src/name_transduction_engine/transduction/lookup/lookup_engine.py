@@ -13,6 +13,7 @@ from .lookup_name import LookupName
 from .lookup_candidate import LookupCandidate
 from .lookup_place import LookupPlace
 from .place_kind import KIND_RANK, entity_kind
+from name_transduction_engine.geo import distance_km
 from name_transduction_engine.normalization.name_normalization import normalize_name
 from name_transduction_engine.normalization.language_code_normalization import (
     LanguageTag,
@@ -262,15 +263,25 @@ def lookup_place_name(
     *,
     entity_id: str | None = None,
     country: str | None = None,
+    near: tuple[float, float] | None = None,
+    radius_km: float | None = None,
+    kinds: frozenset[str] | None = None,
 ) -> list[LookupPlace]:
     candidates = _load_candidates(db_path, name, entity_id, language_tag)
     entities = _group_lookup_candidates(candidates)
-
     entities = _add_countries(db_path, entities)
 
     places = _rank_places(_group_places(entities))
     if country is not None:
         places = _filter_by_country(places, country)
+
+    if near is not None:
+        if radius_km is None:
+            raise ValueError("near needs radius_km")
+        places = _filter_near(places, near, radius_km)
+
+    if kinds is not None:
+        places = [p for p in places if p.kind in kinds]
 
     return _romanize_lookup_names(places, romanizer, query_name=name)
 
@@ -321,6 +332,22 @@ def _filter_by_country(places: list[LookupPlace], code: str) -> list[LookupPlace
     matches = [e for e in places if any(c.code == code for c in e.countries)]
     unknown = [e for e in places if not e.countries]
     return matches + unknown
+
+
+def _filter_near(
+    places: list[LookupPlace], point: tuple[float, float], radius_km: float
+) -> list[LookupPlace]:
+    lat, lon = point
+    result = []
+    for place in places:
+        distances = [
+            distance_km(lat, lon, e.latitude, e.longitude)
+            for e in place.entities
+            if e.latitude is not None and e.longitude is not None
+        ]
+        if distances and min(distances) <= radius_km:
+            result.append(replace(place, distance_km=min(distances)))
+    return result
 
 
 def _add_countries(

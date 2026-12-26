@@ -11,10 +11,11 @@ Failures are raised:
 Front ends import everything they need from this module.
 """
 
+import math
 import re
 import sqlite3
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import closing
 from functools import wraps
 from typing import ParamSpec, TypeVar
@@ -36,6 +37,7 @@ from name_transduction_engine.normalization.language_code_normalization import (
 from name_transduction_engine.paths import DB_PATH
 from name_transduction_engine.transduction.lookup.lookup_engine import lookup_place_name
 from name_transduction_engine.transduction.lookup.lookup_entity import LookupOutcome
+from name_transduction_engine.transduction.lookup.place_kind import PLACE_KINDS
 from name_transduction_engine.transliteration.romanization import (
     IDENTITY,
     dominant_script,
@@ -69,6 +71,9 @@ __all__ = [
     "DataUnavailable",
     "InvalidInput",
     "UnknownLanguageError",
+    # Lookup filters
+    "DEFAULT_RADIUS_KM",
+    "PLACE_KINDS",
     # Outcomes
     "LookupOutcome",
     "RomanizeOutcome",
@@ -94,7 +99,11 @@ class DataMissing(Exception):
 
 class InvalidInput(ValueError):
     """The request cannot be answered as given (an empty name, a malformed ID,
-    an unknown country code)"""
+    an unknown country code or kind, a point off the globe)"""
+
+
+# The `near` filter's default radius
+DEFAULT_RADIUS_KM = 50.0
 
 
 _P = ParamSpec("_P")
@@ -126,7 +135,14 @@ def get_lookup_result(
     *,
     entity_id: str | None = None,
     country: str | None = None,
+    near: tuple[float, float] | None = None,
+    radius_km: float | None = None,
+    kinds: Iterable[str] | None = None,
 ) -> LookupResult:
+    """Places for a name or an entity ID, ranked by notability. Filters keep
+    that order: `country` (then places whose country is unknown), `near` a
+    (lat, lon) point within `radius_km` (DEFAULT_RADIUS_KM), `kinds` (any of
+    PLACE_KINDS)"""
     if (name is None) == (entity_id is None):
         raise InvalidInput("give either a name or an entity ID")
     if name is not None and not name.strip():
@@ -136,6 +152,12 @@ def get_lookup_result(
     language = resolve_user_language(lang, get_registry(DB_PATH))
     if country is not None:
         country = _known_country(country)
+    if radius_km is not None and near is None:
+        raise InvalidInput("a radius needs a point to measure from (near)")
+    if near is not None:
+        near = _valid_point(near)
+        radius_km = _valid_radius(radius_km)
+    kind_set = _known_kinds(kinds) if kinds is not None else None
 
     places = tuple(
         lookup_place_name(
@@ -145,6 +167,9 @@ def get_lookup_result(
             DB_PATH,
             entity_id=entity_id,
             country=country,
+            near=near,
+            radius_km=radius_km,
+            kinds=kind_set,
         )
     )
     if not places:
@@ -154,7 +179,13 @@ def get_lookup_result(
     else:
         outcome = LookupOutcome.NO_TARGET_NAME
     return LookupResult(
-        outcome=outcome, places=places, language=language, country=country
+        outcome=outcome,
+        places=places,
+        language=language,
+        country=country,
+        near=near,
+        radius_km=radius_km,
+        kinds=tuple(sorted(kind_set)) if kind_set is not None else None,
     )
 
 
@@ -176,6 +207,42 @@ def _known_country(code: str) -> str:
     if not known:
         raise InvalidInput(
             f"country {code!r}: expected an ISO 3166-1 alpha-2 code, such as 'DE'"
+        )
+    return canonical
+
+
+def _valid_point(point: tuple[float, float]) -> tuple[float, float]:
+    try:
+        lat, lon = (float(v) for v in point)
+    except (TypeError, ValueError):
+        raise InvalidInput(f"near {point!r}: expected (latitude, longitude)") from None
+    if not (math.isfinite(lat) and -90 <= lat <= 90):
+        raise InvalidInput(f"latitude {lat}: expected -90 to 90")
+    if not (math.isfinite(lon) and -180 <= lon <= 180):
+        raise InvalidInput(f"longitude {lon}: expected -180 to 180")
+    return lat, lon
+
+
+def _valid_radius(radius_km: float | None) -> float:
+    if radius_km is None:
+        return DEFAULT_RADIUS_KM
+    radius = float(radius_km)
+    if not (math.isfinite(radius) and radius > 0):
+        raise InvalidInput(f"radius {radius_km}: expected a distance above 0 km")
+    return radius
+
+
+def _known_kinds(kinds: Iterable[str]) -> frozenset[str]:
+    if isinstance(kinds, str):
+        kinds = [kinds]
+    canonical = frozenset(k.strip().lower() for k in kinds)
+    if not canonical:
+        raise InvalidInput("no kind given")
+    unknown = sorted(canonical - PLACE_KINDS)
+    if unknown:
+        raise InvalidInput(
+            f"kind {', '.join(map(repr, unknown))}: expected one of "
+            f"{', '.join(sorted(PLACE_KINDS))}"
         )
     return canonical
 

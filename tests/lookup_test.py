@@ -9,6 +9,7 @@ from name_transduction_engine.datasets.availability import maintenance
 from name_transduction_engine.datasets.wikidata import classes
 from name_transduction_engine.transduction import service
 from name_transduction_engine.transduction.lookup import lookup_engine
+from name_transduction_engine.transduction.lookup.lookup_entity import LookupEntity
 from name_transduction_engine.transduction.lookup.lookup_place import LookupPlace
 from name_transduction_engine.transduction.lookup.place_kind import (
     KIND_RANK,
@@ -350,6 +351,97 @@ def test_country_filter_can_drop_everything():
 def test_unknown_country_is_invalid(country):
     with pytest.raises(InvalidInput):
         get_lookup_result("en", "Moscow", country=country)
+
+
+def test_near_filter():
+    # Moscow, Idaho; within the default 50 km, nothing else is called Moscow
+    result = get_lookup_result("en", "Moscow", near=(46.73, -117.0))
+    (place,) = result.places
+
+    assert place.place_id == "Q499927"
+    assert place.distance_km < 1
+    assert (result.near, result.radius_km) == ((46.73, -117.0), 50.0)
+
+
+def test_near_filter_keeps_the_ranked_order():
+    # Two Moscows in Wisconsin, 6 km apart; the point is on the second, which
+    # still comes after the better-known first
+    point = (42.8333, -89.855)
+    near = get_lookup_result("en", "Moscow", near=point, radius_km=10).places
+    assert [p.place_id for p in near] == ["Q1885744", "Q14714552"]
+    assert near[0].distance_km > near[1].distance_km
+
+    close = get_lookup_result("en", "Moscow", near=point, radius_km=1).places
+    assert [p.place_id for p in close] == ["Q14714552"]
+
+
+def test_place_is_as_near_as_its_nearest_entity():
+    # On Q406's second entity (745044, the city); its first (745042) is 4 km
+    # away, and the province item 2 km
+    (city,) = get_lookup_result(
+        "en", "Istanbul", near=(41.01384, 28.94966), radius_km=1
+    ).places
+
+    assert [e.entity_id for e in city.entities] == ["745042", "745044", "Q406"]
+    assert city.distance_km < 0.01
+
+
+def test_near_filter_drops_places_without_coordinates():
+    def place(place_id, *coords):
+        entities = tuple(
+            LookupEntity("wikidata", place_id, None, lat, lon, 0, 0, ())
+            for lat, lon in coords
+        )
+        return LookupPlace(place_id, entities, (), 0, 0, "settlement")
+
+    places = [place("Q1", (None, None)), place("Q2", (None, None), (0.0, 0.1))]
+    kept = lookup_engine._filter_near(places, (0.0, 0.0), 50)
+    assert [(p.place_id, round(p.distance_km)) for p in kept] == [("Q2", 11)]
+
+
+def test_kind_filter():
+    def ids(*kinds):
+        result = get_lookup_result("en", "Istanbul", kinds=kinds)
+        return result.kinds, [p.place_id for p in result.places]
+
+    # The city place holds the province's GeoNames entry (ADM1) but is a
+    # settlement; the province is its own place
+    assert ids("admin") == (("admin",), ["Q534799"])
+    assert ids("settlement") == (("settlement",), ["Q406"])
+    assert ids(" Admin", "settlement") == (("admin", "settlement"), ["Q406", "Q534799"])
+    assert ids("water") == (("water",), [])
+
+
+def test_filters_combine():
+    result = get_lookup_result(
+        "en",
+        "Moscow",
+        country="US",
+        kinds=["admin"],
+        near=(41.3, -75.5),
+        radius_km=20,
+    )
+    assert [p.place_id for p in result.places] == ["Q1186607"]
+    assert (result.country, result.kinds) == ("US", ("admin",))
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"radius_km": 10},  # no point
+        {"near": (91, 0)},
+        {"near": (0, -181)},
+        {"near": (float("nan"), 0)},
+        {"near": (0, 0, 0)},
+        {"near": (0, 0), "radius_km": 0},
+        {"near": (0, 0), "radius_km": float("inf")},
+        {"kinds": ["town"]},
+        {"kinds": []},
+    ],
+)
+def test_invalid_filters(options):
+    with pytest.raises(InvalidInput):
+        get_lookup_result("en", "Moscow", **options)
 
 
 def test_no_match():

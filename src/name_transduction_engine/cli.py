@@ -52,6 +52,8 @@ from name_transduction_engine.transduction.service import (
     RomanizeOutcome,
     LanguageResult,
     RelatedLanguage,
+    DEFAULT_RADIUS_KM,
+    PLACE_KINDS,
 )
 
 # --------------------------------------------------------------------------- #
@@ -161,7 +163,13 @@ def cmd_data_clean(args: argparse.Namespace) -> int:
 def cmd_lookup(args: argparse.Namespace) -> int:
     try:
         result = get_lookup_result(
-            args.to, args.name, entity_id=args.entity_id, country=args.country
+            args.to,
+            args.name,
+            entity_id=args.entity_id,
+            country=args.country,
+            near=args.near,
+            radius_km=args.radius,
+            kinds=args.kind,
         )
     except (InvalidInput, UnknownLanguageError) as exc:
         # An unknown language's message already carries did-you-mean suggestions
@@ -173,11 +181,18 @@ def cmd_lookup(args: argparse.Namespace) -> int:
 
     places = result.places
     query = f"name={args.name!r}" if args.name is not None else f"id={args.entity_id}"
-    country = f" country={result.country}" if result.country else ""
+    filters = ""
+    if result.country:
+        filters += f" country={result.country}"
+    if result.near is not None:
+        lat, lon = result.near
+        filters += f" near=({lat:.5f}, {lon:.5f}) radius={result.radius_km:g}km"
+    if result.kinds is not None:
+        filters += f" kind={','.join(result.kinds)}"
     print(
         f"[lookup] {query} "
         f"to={result.language.tag}"
-        f"{country} "
+        f"{filters} "
         f"places={len(places)}"
     )
 
@@ -198,10 +213,13 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         if not countries:
             countries = "unknown, unverified" if result.country else "unknown"
 
+        distance = ""
+        if place.distance_km is not None:
+            distance = f" distance={place.distance_km:.1f}km"
         print(
             f"[place] id={place.place_id} countries={countries} "
             f"kind={place.kind} sitelinks={place.sitelinks} "
-            f"population={place.population}"
+            f"population={place.population}{distance}"
         )
 
         for entity in entities:
@@ -227,6 +245,22 @@ def cmd_lookup(args: argparse.Namespace) -> int:
                 print(f"\t\t[name] {_format_name(name)} lang={name.language_code}")
 
     return 0
+
+
+def _point(text: str) -> tuple[float, float]:
+    """--near LAT,LON; the range is checked by the service"""
+    try:
+        lat, lon = (float(v) for v in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r}: expected LAT,LON in degrees, e.g. 48.14,11.58"
+        ) from None
+    return lat, lon
+
+
+def _kinds(text: str) -> list[str]:
+    """--kind settlement,admin (also repeatable)"""
+    return [k for k in text.split(",") if k.strip()]
 
 
 def _format_name(name: LookupName) -> str:
@@ -685,6 +719,27 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CODE",
         help="keep entities in this country (ISO 3166-1 alpha-2, e.g. 'DE'), "
         "then those whose country is unknown",
+    )
+    p_lookup.add_argument(
+        "--near",
+        metavar="LAT,LON",
+        type=_point,
+        help="keep places within --radius of this point, in their ranked order; "
+        "write a negative latitude as --near=-33.9,18.4",
+    )
+    p_lookup.add_argument(
+        "--radius",
+        metavar="KM",
+        type=float,
+        help=f"radius for --near in km (default {DEFAULT_RADIUS_KM:g})",
+    )
+    p_lookup.add_argument(
+        "--kind",
+        metavar="KIND",
+        type=_kinds,
+        action="extend",
+        help=f"keep places of these kinds ({', '.join(sorted(PLACE_KINDS))}); "
+        "comma-separated or repeated",
     )
     p_lookup.set_defaults(func=cmd_lookup)
 

@@ -25,6 +25,9 @@ KIND_RANK: Final[dict[str, int]] = {
     HISTORICAL: 3,
 }
 
+# What the `kind` filter accepts
+PLACE_KINDS: Final[frozenset[str]] = frozenset(KIND_RANK)
+
 # Wikidata `kind` of the place group; every kind of the historical group is
 # HISTORICAL
 _WIKIDATA_KINDS: Final[dict[str, str]] = {
