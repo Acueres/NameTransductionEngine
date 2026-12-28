@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 
 from .lookup_entity import LookupEntity
+from .lookup_name import LookupName
 from .lookup_outcome import LookupOutcome
 from .country import Country
 
@@ -25,6 +26,10 @@ class LookupPlace:
     # Under the `near` filter: km from the point to the nearest of the
     # entities' coordinates; None without it
     distance_km: float | None = None
+
+    # One name in the target language, cleaned of generic terms and
+    # disambiguating brackets
+    preferred_name: LookupName | None = None
 
     # Follows from `names`
     outcome: LookupOutcome = field(init=False)

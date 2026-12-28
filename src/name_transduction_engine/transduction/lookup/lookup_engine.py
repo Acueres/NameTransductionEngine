@@ -13,6 +13,7 @@ from .lookup_name import LookupName
 from .lookup_candidate import LookupCandidate
 from .lookup_place import LookupPlace
 from .place_kind import KIND_RANK, entity_kind
+from .preferred_name import NameCandidate, preferred_name
 from name_transduction_engine.geo import distance_km
 from name_transduction_engine.normalization.name_normalization import normalize_name
 from name_transduction_engine.normalization.language_code_normalization import (
@@ -51,6 +52,10 @@ from name_transduction_engine.paths import DB_PATH
 # guided by "Venice").
 #
 # Countries come from a second query over the grouped entities (COUNTRY_QUERY).
+#
+# Bracketed official and native names of the places' Wikidata items, in any
+# language: their brackets are part of the name ("Frankfurt (Oder)") and stay
+# in the preferred name (KEEP_BRACKETS_QUERY).
 #
 # Places are ranked by notability (AM-L8): Wikipedia sitelinks, then
 # population, then kind (settlement, admin, natural feature, historical),
@@ -255,6 +260,15 @@ ORDER BY ec.source, ec.entity_id, cc.code
 """
 
 
+KEEP_BRACKETS_QUERY = """
+SELECT DISTINCT n.qid, n.name
+FROM json_each(:qids) ids
+JOIN wikidata_name n ON n.qid = ids.value
+WHERE n.name_type IN ('official', 'native')
+  AND (instr(n.name, '(') > 0 OR instr(n.name, '（') > 0)
+"""
+
+
 def lookup_place_name(
     name: str | None,
     language_tag: LanguageTag,
@@ -283,6 +297,7 @@ def lookup_place_name(
     if kinds is not None:
         places = [p for p in places if p.kind in kinds]
 
+    places = _add_preferred_names(db_path, places, language_tag.lang)
     return _romanize_lookup_names(places, romanizer, query_name=name)
 
 
@@ -483,8 +498,60 @@ def _romanize_lookup_names(
 
             entities.append(replace(entity, names=romanized_names))
 
-        result.append(replace(place, entities=tuple(entities)))
+        preferred = place.preferred_name
+        if preferred is not None:
+            hints = (
+                *(r for e in place.entities for r in e.reference_names),
+                *([query_name] if query_name else []),
+            )
+            romanization = rm.romanize(preferred.name, preferred.language_code, hints)
+            preferred = replace(preferred, romanization=romanization)
 
+        result.append(
+            replace(place, entities=tuple(entities), preferred_name=preferred)
+        )
+
+    return result
+
+
+def _add_preferred_names(
+    db_path: str | Path, places: list[LookupPlace], lang: str
+) -> list[LookupPlace]:
+    qids = [e.entity_id for p in places for e in p.entities if e.source == "wikidata"]
+    keep: dict[str, list[str]] = {}
+    if qids:
+        df = run_query(db_path, KEEP_BRACKETS_QUERY, {"qids": json.dumps(qids)})
+        for row in df.itertuples(index=False):
+            keep.setdefault(str(row.qid), []).append(str(row.name))
+
+    result = []
+    for place in places:
+        names = [(e, n) for e in place.entities for n in e.names]
+        candidates = [
+            NameCandidate(
+                name=n.name,
+                entity_id=e.entity_id,
+                kind=entity_kind(e.source, e.entity_type),
+                is_label=e.source == "wikidata",
+            )
+            for e, n in names
+        ]
+        place_keep = [k for e in place.entities for k in keep.get(e.entity_id, ())]
+        chosen = preferred_name(candidates, lang, place.kind, place_keep)
+        if chosen is None:
+            result.append(place)
+            continue
+        source = names[chosen.candidate][1]
+        result.append(
+            replace(
+                place,
+                preferred_name=LookupName(
+                    name=chosen.name,
+                    romanization=None,
+                    language_code=source.language_code,
+                ),
+            )
+        )
     return result
 
 

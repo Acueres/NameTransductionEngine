@@ -10,6 +10,8 @@ Collects, for every More Cultural Names place linked to Wikidata or GeoNames:
   so the notebook can measure what they would add;
 - the place's reference names (GeoNames primary name, English names), which
   NTE's lookup passes to the display romanizer as reading hints;
+- what NTE's preferred name (AM-L9) needs: each entity's coarse kind and the
+  place's bracketed official and native names;
 - how MCN's name resolves through NTE's lookup key (`normalize_name`) over the
   whole database: whether the place is found, and how many other entities
   (GeoNames and Wikidata counted separately) share the key.
@@ -46,13 +48,17 @@ from name_transduction_engine.normalization.language_code_normalization import (
 from name_transduction_engine.normalization.name_normalization import (  # noqa: E402
     normalize_name,
 )
+from name_transduction_engine.transduction.lookup.place_kind import (  # noqa: E402
+    entity_kind,
+)
 
 MCN_DIR = PROJECT_ROOT / "data" / "repos" / "more-cultural-names"
 DB_PATH = PROJECT_ROOT / "data" / "names.sqlite"
 CACHE_PATH = PROJECT_ROOT / "data" / "mcn_eval" / "mcn_quality.json.gz"
 # 3: Wikidata schema of the compact dataset (wikidata_entity, wikidata_name,
 # wikidata_geonames), name types, entity groups, dataset id
-FORMAT = 3
+# 4: entity kinds and bracketed official/native names (preferred name, AM-L9)
+FORMAT = 4
 
 # MCN language ids for historical stages: their names follow older spellings,
 # which NTE's (modern) data does not aim at
@@ -195,6 +201,42 @@ def _name(source, entity, name, lang, script, region, variant, name_type) -> dic
     }
 
 
+def _entity_kinds(conn, gids, qids) -> dict[str, str]:
+    """Coarse kind per entity (place_kind.py), as the lookup computes it"""
+    kinds = {}
+    for g in gids:
+        row = conn.execute(
+            "SELECT feature_class || ', ' || feature_code FROM geoname "
+            "WHERE geonameid = ?",
+            (g,),
+        ).fetchone()
+        kinds[str(g)] = entity_kind("geonames", row[0] if row else None)
+    for q in qids:
+        row = conn.execute(
+            "SELECT entity_group || ', ' || kind FROM wikidata_entity WHERE qid = ?",
+            (q,),
+        ).fetchone()
+        kinds[q] = entity_kind("wikidata", row[0] if row else None)
+    return kinds
+
+
+def _keep_bracket_names(conn, qids) -> list[str]:
+    """Official and native names with a bracket, any language: their bracket
+    is part of the name ("Frankfurt (Oder)")"""
+    out = []
+    for q in qids:
+        out += [
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM wikidata_name WHERE qid = ? "
+                "AND name_type IN ('official', 'native') "
+                "AND (instr(name, '(') > 0 OR instr(name, '（') > 0)",
+                (q,),
+            )
+        ]
+    return list(dict.fromkeys(out))
+
+
 def _reference_names(conn, gids, qids) -> list[str]:
     """What NTE's lookup passes as hints: GeoNames primary name and up to five
     English names, Wikidata English labels"""
@@ -287,6 +329,8 @@ def build() -> dict:
                     # Wikidata entity group per QID: place / historical_place
                     "nte_wd_groups": groups,
                     "reference_names": _reference_names(conn, gids, qids),
+                    "nte_kinds": _entity_kinds(conn, gids, qids),
+                    "keep_bracket_names": _keep_bracket_names(conn, qids),
                     "nte_names": _names(conn, gids, qids, wanted),
                     "rows": rows,
                 }

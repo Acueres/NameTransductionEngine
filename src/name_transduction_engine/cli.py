@@ -213,13 +213,16 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         if not countries:
             countries = "unknown, unverified" if result.country else "unknown"
 
+        preferred = ""
+        if place.preferred_name is not None:
+            preferred = f" preferred={_format_name(place.preferred_name)}"
         distance = ""
         if place.distance_km is not None:
             distance = f" distance={place.distance_km:.1f}km"
         print(
             f"[place] id={place.place_id} countries={countries} "
             f"kind={place.kind} sitelinks={place.sitelinks} "
-            f"population={place.population}{distance}"
+            f"population={place.population}{distance}{preferred}"
         )
 
         for entity in entities:

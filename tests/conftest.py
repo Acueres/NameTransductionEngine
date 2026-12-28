@@ -3,7 +3,7 @@ real loaders from the extracts in tests/fixtures/:
 
 - language_codes/: the IANA registry and GeoNames language list, complete
 - country_codes/: the CLDR 49 English territory names, complete
-- geonames/: fourteen places and their alternate names, in the GeoNames format
+- geonames/: fifteen places and their alternate names, in the GeoNames format
   (Istanbul Province, 745042, and Beijing, 1816670, are each linked from two
   Wikidata items; Sevastopol has one country here and two in Wikidata; Pisa has
   no Wikidata link; Kuan District, Laos, 11550487, is wrongly linked from
@@ -14,7 +14,8 @@ real loaders from the extracts in tests/fixtures/:
   extractor version 3 does: historical there), with the country items the places
   link to, Sevastopol (two countries) and the Roman Empire, these trimmed to
   English and Latin, Shuntian Fu (Q7334692, after Beijing, Q956, as a number
-  but before it as text) and Cluj-Napoca (Q100188)
+  but before it as text), Cluj-Napoca (Q100188) and Frankfurt (Oder) (Q4024, the
+  bracket part of its native name)
 
 NTE finds data/ from the current directory (`paths.PROJECT_ROOT`), so the
 session moves into a temporary directory before any test imports NTE. The

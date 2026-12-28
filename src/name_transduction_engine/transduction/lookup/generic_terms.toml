@@ -1,0 +1,345 @@
+# Generic terms stripped from names to give a place's preferred name (AM-L9).
+#
+# "…" marks where the name goes: "Comune di …" is a prefix, "… kommun" a
+# suffix, "…市" a suffix written without a space. Matching ignores case.
+#
+# always:   pure administrative wrappers, never part of a name: stripped
+#           whenever they appear ("Comune di Pisa" -> "Pisa").
+# attested: terms that are sometimes part of the name ("Kansas City", "City of
+#           London", "Lake District"): stripped only when the remainder is
+#           also a name of the same place, and never from a Wikidata label.
+#
+# Never listed: articles (Maltese il-, Arabic al-, French la), and words that
+# begin real names (German Bad, Berlin-…). Trailing brackets ("Sterling
+# (Géorgie)", "… (commune rurale)") are handled in code, not here.
+#
+# Started from a scan of names.sqlite (2026-12-29): affixes that turn one name
+# of a GeoNames place, or of its Wikidata item, into another, in 60 languages.
+
+[en]
+always = [
+    "Municipality of …", "… Municipality", "… Local Municipality",
+    "Gmina …", "… Regency", "… Upazila",
+    "Province of …", "… Province", "… Prefecture", "… Governorate",
+]
+attested = [
+    "… County", "… District", "… City", "City of …", "Town of …",
+    "Village of …", "… Town", "… Township", "… Region", "… Department",
+    "… Oblast", "… Council", "…-shi",
+]
+
+[de]
+always = [
+    "Gemeinde …", "Gemeinde von …", "Municipio …", "Município de …",
+    "Provinz …", "Amphoe …", "Kabupaten …", "Gouvernement …", "Opština …",
+    "Gmina …",
+]
+attested = [
+    "Stadt …", "Markt …", "Bezirk …", "Landkreis …", "Distrikt …",
+    "Departamento …", "Region …", "Republik …",
+]
+
+[fr]
+always = [
+    "Commune de …", "Municipalité de …", "Municipalité locale de …",
+    "Province de …", "Préfecture de …", "Délégation de …",
+]
+attested = [
+    "District de …", "Comté de …", "Arrondissement de …", "Département de …",
+    "Ville de …", "Région de …", "Raïon de …", "Oblast de …", "Xian de …",
+    "…-shi",
+]
+
+[it]
+always = [
+    "Comune di …", "Municipalità di …", "Municipio di …", "Provincia di …",
+    "Provincia del …", "Prefettura di …", "Governatorato di …",
+]
+attested = [
+    "Distretto di …", "Dipartimento di …", "Regione di …", "Contea di …",
+    "Città di …", "Reggenza di …", "Repubblica di …",
+]
+
+[es]
+always = ["Municipio de …", "Provincia de …", "Corregimiento de …"]
+attested = [
+    "Distrito de …", "Ciudad de …", "Departamento de …", "Cantón …",
+    "Cantón de …",
+]
+
+[pt]
+always = [
+    "Freguesia de …", "Freguesia da …", "União das Freguesias de …",
+    "Município de …", "Município da …", "Província de …", "Provincia de …",
+    "Paróquia de …",
+]
+attested = [
+    "Distrito de …", "Cidade de …", "Departamento de …", "Condado de …",
+    "Estado de …", "Comuna de …", "Região de …",
+]
+
+[pl]
+always = ["Gmina …", "… gmina", "Prowincja …", "Województwo …"]
+attested = ["Miasto …", "Powiat …", "Dystrykt …", "Region …", "Departament …"]
+
+[tr]
+always = [
+    "… Belediyesi", "… İlçesi", "… ilçesi", "… Kaymakamlığı", "… Köyü",
+    "… İli", "… ili", "… Vilayeti", "… Eyaleti", "… Prefektörlüğü",
+    "Opština …",
+]
+attested = ["… Merkez", "… Şehri", "… Bölgesi", "… Cumhuriyeti"]
+
+[sv]
+always = ["… kommun", "Kommun …", "Municipio de …", "Kabupaten …"]
+attested = [
+    "… stad", "Staden …", "… district", "… kyrkoby", "… oblast", "… shire",
+    "… county", "County …", "City of …", "Republiken …",
+]
+
+[nl]
+always = ["Gemeente …", "… gemeente", "Gemeinde …"]
+attested = [
+    "Arrondissement …", "District …", "Stad …", "Provincie …",
+    "Republiek …",
+]
+
+[ro]
+always = ["Comuna …", "Municipiul …", "… municipiu", "Municipiu …", "Municipio de …"]
+attested = [
+    "Orașul …", "Oraș …", "Provincia …", "Districtul …", "Prefectura …",
+    "Comitatul …", "Raionul …", "Departamentul …", "Regiunea …", "Județul …",
+    "Judeţul …", "Guvernoratul …", "Statul …", "Republica …",
+]
+
+[hu]
+always = ["… község", "Község …"]
+attested = ["… megye", "… város", "… köztársaság"]
+
+[cs]
+always = ["Obec …", "… obec"]
+attested = [
+    "Okres …", "Město …", "Statutární město …", "Provincie …",
+    "Hrabství …", "Guvernorát …", "Kraj …", "… kraj", "Departement …",
+]
+
+[sk]
+always = ["Obec …", "… obec", "Gmina …"]
+attested = ["Mesto …", "Powiat …", "… kraj"]
+
+[sl]
+always = ["Občina …", "… občina"]
+attested = [
+    "Mesto …", "Provinca …", "Okrožje …", "Pokrajina …", "Regija …",
+    "Distrikt …", "Guvernat …", "Republika …",
+]
+
+[hr]
+always = ["Općina …", "… općina"]
+attested = [
+    "Grad …", "… grad", "… županija", "Županija …", "Okrug …", "Kotar …",
+    "Republika …",
+]
+
+[bs]
+always = ["Općina …", "… općina"]
+attested = ["Grad …", "… grad", "Okrug …"]
+
+[sr]
+always = ["Општина …", "… општина", "Opština …", "… opština", "Муниципалитет …"]
+attested = [
+    "Град …", "… град", "Grad …", "Округ …", "… округ", "Префектура …",
+    "Регион …", "Република …",
+]
+
+# Serbo-Croatian (More Cultural Names `sh`): the Latin forms of hr, bs, sr
+[sh]
+always = ["Općina …", "… općina", "Opština …", "… opština", "Občina …"]
+attested = ["Grad …", "… grad", "Okrug …", "… županija", "Županija …", "Kotar …", "Republika …"]
+
+[mk]
+always = ["Општина …", "… општина", "Муниципалитет …"]
+attested = ["Град …", "… град", "Округ …"]
+
+[bg]
+always = [
+    "Община …", "… община", "Общинска администрация - …", "Obshtina …",
+    "Муниципалитет …",
+]
+attested = [
+    "Град …", "… град", "Област …", "Областна администрация - …",
+    "Провинция …", "Регион …",
+]
+
+[ru]
+always = ["Гмина …", "Община …", "Муниципалитет …", "Коммуна …"]
+attested = ["Город …", "Округ …", "Республика …"]
+
+[uk]
+always = ["Ґміна …", "Гміна …", "Муніципалітет …", "Префектура …", "Провінція …"]
+attested = ["Місто …", "… район", "Повіт …", "Республіка …"]
+
+[be]
+always = [
+    "Гміна …", "Абшчына …", "Камуна …", "Муніцыпалітэт …", "Правінцыя …",
+    "Прэфектура …",
+]
+attested = [
+    "Горад …", "Раён …", "Акруга …", "Рэгіён …", "Графства …",
+    "Дэпартамент …",
+]
+
+[kk]
+attested = ["… қаласы", "… облысы", "… ауданы", "… ауылы", "… кенті"]
+
+[el]
+always = ["Δήμος …", "Επαρχία …"]
+attested = ["Πόλη …", "Κομητεία …"]
+
+[la]
+attested = ["… comitatus"]
+
+[lt]
+always = ["… savivaldybė", "Savivaldybė …"]
+attested = ["… miestas", "… regionas"]
+
+[lv]
+always = ["… pašvaldība", "Pašvaldība …"]
+attested = ["… pilsēta", "… province"]
+
+[et]
+always = ["… vald"]
+attested = ["… linn", "… alevik", "… alev", "… küla", "… provints", "… piirkond"]
+
+[fi]
+always = ["… kunta", "Kunta …"]
+attested = ["… kaupunki"]
+
+[eo]
+always = ["Komunumo …", "Provinco …", "Municipo de …", "Municipo …", "… municipo"]
+attested = [
+    "Distrikto …", "Departemento …", "Gubernio …", "Urbo …", "Regiono …",
+    "Kantono …",
+]
+
+[ca]
+always = ["Municipi de …", "Municipi …", "… municipi", "Província de …"]
+attested = [
+    "Districte de …", "Departament de …", "Ciutat de …", "Ciutat …",
+    "Regió de …", "Comtat de …", "Prefectura de …",
+]
+
+[gl]
+always = ["Concello de …", "Concello …", "… concello", "Provincia de …", "Municipio de …"]
+attested = ["Cidade de …", "Cidade …", "Departamento de …", "Condado de …"]
+
+[ast]
+always = ["Conceyu de …", "Conceyu …", "Provincia de …"]
+attested = ["Distritu de …", "Cantón de …"]
+
+[eu]
+always = ["… udalerria", "Udalerria …"]
+attested = ["… hiria", "Hiria …", "… probintzia"]
+
+[nb]
+always = ["… kommune", "… kommun"]
+attested = ["… oblast", "… by"]
+
+# Norwegian without the Bokmål/Nynorsk split (GeoNames `no`)
+[no]
+always = ["… kommune", "… kommun"]
+attested = ["… oblast", "… by"]
+
+[nn]
+always = ["… kommune", "Kommunen …", "Kommune …", "… kommun"]
+attested = ["Tettstaden …", "Byen …", "… by", "… oblast", "Distriktet …", "Provinsen …"]
+
+[da]
+always = ["… kommune", "Kommune …", "… kommun"]
+attested = ["Byen …", "… by", "… fylke"]
+
+[az]
+always = ["… bələdiyyəsi", "… bələdiyyə", "Bələdiyyə …"]
+attested = [
+    "… şəhəri", "… şəhər", "… rayonu", "… vilayəti", "… ostanı", "… ili",
+    "… əyaləti", "… qəsəbəsi",
+]
+
+[uz]
+always = ["… munitsipaliteti", "… munitsipalitet", "Munitsipalitet …"]
+attested = ["… tumani", "… shahri", "… shahar", "… viloyati", "… provinsiyasi"]
+
+[ga]
+attested = ["Bardas …", "… bardas", "Cathair …", "Cúige …", "Contae …"]
+
+[cy]
+attested = ["Bwrdeistref …", "Bwrdeistref Lleol …", "… bwrdeistref", "Dinas …", "… dinas", "Talaith …"]
+
+[br]
+always = ["Kumun …", "… kumun"]
+attested = ["Kêr …", "Kontelezh …", "Departamant …", "Proviñs …"]
+
+[sq]
+always = ["Komuna …", "Bashkia …"]
+
+[id]
+always = [
+    "Kabupaten …", "Kab. …", "Kabupaten Daerah Tingkat II …",
+    "Kotamadya Daerah Tingkat II …", "Daerah Tingkat II …",
+    "Daerah Tingkat I …", "Munisipalitas …", "… munisipalitas", "Provinsi …",
+    "Prov. …", "Propinsi …",
+]
+attested = [
+    "Kota …", "Kotamadya …", "Kotapraja …", "Kota Administratif …",
+    "Kota Besar …", "Kecamatan …", "Distrik …", "Departemen …", "Desa …",
+]
+
+[ms]
+always = ["Perbandaran …", "Munisipaliti …", "… munisipaliti", "Kabupaten …", "Provinsi …"]
+attested = ["Wilayah …", "Daerah …", "Bandar …", "Bandaraya …", "Kota …", "Pekan …", "Kampung …"]
+
+[vi]
+always = ["Huyện …", "Tỉnh …", "… huyện"]
+attested = [
+    "Thành phố …", "Đô thị …", "Thị xã …", "Quận …", "Xã …", "Thị trấn …",
+    "Phường …", "Hạt …", "Vùng …",
+]
+
+[tl]
+always = [
+    "Bayan ng …", "Munisipalidad ng …", "Munisipyo ng …", "Lalawigan ng …",
+    "Probinsiya ng …", "Probinsya ng …",
+]
+attested = ["Lungsod ng …", "Lungsod …", "Lunsod ng …", "Lunsod …", "Siyudad ng …", "Siyudad …"]
+
+[hy]
+attested = ["… քաղաք", "Քաղաք …", "… համայնք", "Համայնք …", "… մունիցիպալիտետ", "Մունիցիպալիտետ …"]
+
+[ka]
+attested = ["… მუნიციპალიტეტი", "მუნიციპალიტეტი …", "ქალაქი …", "… ქალაქი"]
+
+[hi]
+attested = ["… जिला", "… ज़िला", "जिला …", "… प्रांत", "… प्रान्त", "… नगरपालिका", "नगरपालिका …", "… शहर", "शहर …", "… नगर"]
+
+[bn]
+attested = ["… উপজেলা", "… জেলা", "… পৌরসভা", "পৌরসভা …", "… প্রদেশ", "… শহর", "শহর …", "… বিভাগ"]
+
+[ta]
+attested = ["… மாகாணம்", "… நகராட்சி", "நகராட்சி …", "… நகரம்", "நகரம் …", "… மாவட்டம்"]
+
+# Attached suffixes: only when the remainder is attested too ("大阪市" ->
+# "大阪", never "広州" -> "広")
+[ja]
+attested = ["…市", "…町", "…村", "…県", "…郡", "…区", "…州", "…都", "…府", "…道", "…特別市"]
+
+[zh]
+attested = [
+    "…市", "…县", "…縣", "…区", "…區", "…镇", "…鎮", "…乡", "…鄉",
+    "…市镇", "…市鎮", "…街道", "…省", "…州", "…地区", "…地區", "…都",
+]
+
+[ko]
+attested = [
+    "…시", "… 시", "…군", "… 군", "…구", "… 구", "…현", "… 현", "…주",
+    "… 주", "…도", "…읍", "…광역시", "…특별시",
+]

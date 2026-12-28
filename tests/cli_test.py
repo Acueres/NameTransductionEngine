@@ -17,7 +17,7 @@ def test_lookup(capsys):
     assert code == 0
     assert (
         "[place] id=Q649 countries=Russia (RU) kind=settlement sitelinks=278 "
-        "population=13274285\n"
+        "population=13274285 preferred=Мæскуы (Mæskuy)\n"
     ) in out
     assert "\t[entity] source=geonames id=524901 type=P, PPLC coords=(" in out
     assert "\t\t[name] Мæскуы (Mæskuy) lang=os\n" in out
@@ -69,7 +69,7 @@ def test_lookup_near_and_kind(capsys):
         "[lookup] name='Moscow' to=en near=(46.73000, -117.00000) radius=50km "
         "places=1\n"
     )
-    assert " distance=0.3km\n" in out
+    assert " distance=0.3km preferred=Moscow\n" in out
 
     _, out, _ = run(capsys, "lookup", "Istanbul", "--to", "en", "--kind", "admin,water")
     assert out.startswith("[lookup] name='Istanbul' to=en kind=admin,water places=1\n")

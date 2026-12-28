@@ -444,6 +444,38 @@ def test_invalid_filters(options):
         get_lookup_result("en", "Moscow", **options)
 
 
+def test_preferred_name():
+    def preferred(lang, entity_id):
+        (place,) = get_lookup_result(lang, entity_id=entity_id).places
+        return place.preferred_name
+
+    # Generic term stripped; the entities keep their names
+    province = preferred("en", "Q534799")
+    assert (province.name, province.language_code) == ("Istanbul", "en")
+    (entity,) = get_lookup_result("en", entity_id="Q534799").places[0].entities
+    assert names(entity) == [("Istanbul Province", "en")]
+
+    # Disambiguating bracket dropped
+    assert preferred("sr", "Q3887555").name == "Москоу"
+    # The Wikidata label, kept as written although GeoNames attests 东京
+    assert preferred("zh", "Q1490").name == "东京都"
+    # Romanized like the other names
+    assert preferred("ru", "Q649").romanization.text == "Moskva"
+
+
+def test_preferred_name_keeps_the_bracket_of_an_official_name():
+    # Frankfurt (Oder): the bracket is in its native name; GeoNames' English
+    # "Frankfurt" loses to the label
+    for lang in ("de", "en"):
+        (place,) = get_lookup_result(lang, entity_id="Q4024").places
+        assert place.preferred_name.name == "Frankfurt (Oder)"
+
+
+def test_no_preferred_name_without_names():
+    result = get_lookup_result("kk", "Munich")
+    assert [p.preferred_name for p in result.places] == [None]
+
+
 def test_no_match():
     result = get_lookup_result("en", "Atlantis")
     assert result.outcome is LookupOutcome.NO_MATCH

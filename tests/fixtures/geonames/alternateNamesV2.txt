@@ -48,3 +48,5 @@
 1603187	681290	ro	Cluj-Napoca						
 1987299	681290	ru	Клуж-Напока						
 6129584	681290	ro	Cluj			1			
+1635352	2925535	en	Frankfurt		1				
+2431517	2925535	de	Frankfurt (Oder)	1					
